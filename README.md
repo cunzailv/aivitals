@@ -45,7 +45,7 @@ aivitals serve                           # 打开本地工作台（127.0.0.1:787
 ## 安装
 
 ```bash
-pip install aivitals        # PyPI 名称已占用，上传待完成时用下面任一方式
+pip install aivitals        # 尚未上传 PyPI（名称 aivitals 此前未被占用），先用下面任一方式
 ```
 
 三种免账号方式：
