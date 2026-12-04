@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.0.0 — 2026-12-04
+
+### 平台化
+
+- 新增 `aivitals serve`：零依赖本地工作台（概览 / 全部结论 / 规则 / 配置 / 历史）+ 11 个 HTTP 接口；改规则、改 JSON 配置后自动重跑，配置写项目 `.aivitals/config.json`，重装不丢
+- 新增健康分：0–100、A–E、五维加权（架构完整性 0.24 / 知识与工具 0.20 / 安全与隔离 0.22 / 可靠与可观测 0.20 / 交付与成本 0.14），按严重级 × 置信度扣分，输出最多 7 条行动
+- 新增报告 diff：指纹 `check_id + 文件`，输出 added/fixed/delta/verdict，工作台自动与上次对比
+- 新增配置分层：默认 → `~/.aivitals/config.json` → 项目 `.aivitals/config.json` → `--config`；支持 `ignore_paths`、`ignore_rules`、`severity`、`extra_checks`、`docs`
+- 新增行内精确抑制：`# aivitals: ignore <规则号>` 与 `ignore-file`，不计分、不关规则、报告单列
+- 新增 `aivitals config`（查看/落盘生效配置）、`aivitals diff`、`aivitals rule new`、`serve` 子命令
+
+### 检测
+
+- 规则 24 → **56 条**，新增 32 条覆盖限流、CORS、JWT 关闭、Agent 轮次上限、prompt 注入、切块重叠、rerank、记忆脱敏、工具 schema、MCP 鉴权、shell 注入、代码执行限额、多 Agent 交接、基线阈值、模型指标、密钥硬编码、prompt 进日志、上传校验、XSS、健康检查、镜像固定与 root 容器
+- 新增 `scope: file` 逐文件判定，修复「一个文件写了 timeout，另一个没写的被放过」
+- 新增 `regex_near` 邻近匹配，用于 shell 注入等必须看上下文的判断
+- 画像新增 16 个 AI 语义词：用 HTTP 直连模型、没有 SDK 的项目不再被判成 `non_ai_repo`
+- 修三条真实误报：`L09-P1-042` 误把 `args.diff` 当工具入参、`L11-P2-046` 命中关键词表里的 `handoff`、`L16-P1-018` 对 CLI 项目要求 Dockerfile
+- `audit_repo`（MCP）支持 `format=json`，返回健康分与结构化 findings，并读取项目配置
+
+### 质量
+
+- 新增 `fixtures/py-bad-agent`（14 文件、29 条期望结论）；5 个样例合计召回 48/48、误报 0
+- 新增 `aivitals/evaluation.py`，`aivitals eval` 与 `evals/gate.py` 共用一套口径
+- 单测 17 → **41 个**，新增平台端到端（含重启后配置仍在、停用规则后结论消失）
+- wheel 打包 `data/ui/*.html`；干净 venv 安装、扫描、重装、配置仍生效均实测
+- 自检：100 / A（排除故意写坏的 fixtures 与 tests，3 处行内注记单独列出）
+
+
 ## v0.3.0 — 2026-11-28
 
 ### 智能体、技能、工作流

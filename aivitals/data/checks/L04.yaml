@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L04-P1-003
   layer: 4
@@ -32,3 +32,59 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L04-P1-030
+  layer: 4
+  group: A
+  title: 单一模型供应商，没有兜底
+  severity: P1
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: (openai|anthropic|dashscope|qianfan|zhipu|moonshot|gemini|mistralai)
+    - type: none
+      globs: *id001
+      pattern: fallback|litellm|openrouter|model_router|secondary_model|backup_model|failover
+  fix: 至少接两家，或在网关层配置主备与按错误码切换；兜底模型也要过同一套评测。
+  impact: 供应商一次 429 或区域故障，整个产品不可用。
+  derived_from: L4/pits/1
+- id: L04-P2-031
+  layer: 4
+  group: B
+  title: 模型名硬编码在业务代码
+  severity: P2
+  kind: tradeoff
+  maturity_gate: internal
+  detect:
+    type: regex_any
+    globs: *id001
+    pattern: '[\"''](gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-3\.5|claude-3[^\"'']*|claude-sonnet[^\"'']*|gemini-1\.5[^\"'']*|qwen-[0-9][^\"'']*|deepseek-chat|glm-4[^\"'']*)[\"'']'
+    max_hits: 3
+  fix: 模型名集中到配置：环境变量或 model registry，一处改全站生效。
+  impact: 换模型要全仓搜索替换，灰度与回滚都做不到。
+  derived_from: L4/pits/2
+- id: L04-P2-032
+  layer: 4
+  group: B
+  title: 429 / 5xx 没有退避重试
+  severity: P2
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: chat\.completions\.create|messages\.create|generate_content|generateContent|\.invoke\(
+    - type: none
+      globs: *id001
+      pattern: retry|backoff|tenacity|p-retry|max_retries|Retry\(
+  fix: 对 429/5xx 用指数退避 + 抖动，设置总重试上限；4xx 参数错误不要重试。
+  impact: 一次限流就变成用户可见的失败，而不是自动恢复。
+  derived_from: L4/pits/3

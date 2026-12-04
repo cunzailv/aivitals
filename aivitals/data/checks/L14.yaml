@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L14-P0-011
   layer: 14
@@ -35,3 +35,114 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L14-P0-050
+  layer: 14
+  group: A
+  title: 密钥硬编码在仓库里
+  severity: P0
+  kind: defect
+  maturity_gate: internal
+  detect:
+    type: regex_any
+    globs:
+    - '**/*.py'
+    - '**/*.ts'
+    - '**/*.tsx'
+    - '**/*.js'
+    - '**/*.jsx'
+    - '**/*.go'
+    - '**/*.java'
+    - '**/*.yaml'
+    - '**/*.yml'
+    - '**/*.json'
+    - '**/*.toml'
+    - '**/*.env*'
+    pattern: sk-(?!x{3}|your|test)[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|api[_-]?key[\"']?\s*[:=]\s*[\"'](?!your|xxx|example|placeholder|<|\{|\$)[A-Za-z0-9_\-]{16,}[\"']|password[\"']?\s*[:=]\s*[\"'](?!your|xxx|example|changeme|\{|\$)[^\"']{8,}[\"']
+    max_hits: 3
+  fix: 立刻轮换该密钥，改为环境变量或密钥管理服务；加 pre-commit 扫描防复发。
+  impact: 推到公开仓库那一刻，密钥就已经泄露，删 commit 也来不及。
+  derived_from: L14/pits/1
+- id: L14-P0-051
+  layer: 14
+  group: A
+  title: 完整 prompt 写进日志
+  severity: P0
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    type: regex_any
+    globs:
+    - '**/*.py'
+    - '**/*.ts'
+    - '**/*.tsx'
+    - '**/*.js'
+    - '**/*.jsx'
+    - '**/*.go'
+    - '**/*.java'
+    pattern: (logger\.\w+|console\.log|log\.(Info|Debug|Warn|Error)|System\.out\.println|print)\([^)\n]*(prompt|messages|completion|response\.content|full_text|user_input)
+    max_hits: 3
+  fix: 日志只记录长度、哈希、请求 ID；需要排查时走受控的采样与脱敏通道。
+  impact: 用户隐私和商业数据落到日志平台，谁有日志权限谁就能看。
+  derived_from: L14/pits/2
+- id: L14-P1-052
+  layer: 14
+  group: B
+  title: 上传没有类型与大小校验
+  severity: P1
+  kind: defect
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.java'
+      - '**/*.go'
+      pattern: UploadFile|multipart/form-data|multer|MultipartFile|request\.files|formData\(\)|ParseMultipartForm
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.java'
+      - '**/*.go'
+      pattern: content_type|mimetype|max_size|maxSize|file_size|size_limit|allowed_extensions|accept=|maxFileSize
+  fix: 按 MIME + 扩展名 + 魔数三重校验，限制大小与数量，落盘用随机名。
+  impact: 一个 2GB 的 .exe 传上来，磁盘和内存一起爆。
+  derived_from: L14/pits/3
+- id: L14-P0-053
+  layer: 14
+  group: B
+  title: 模型输出直接当 HTML 渲染
+  severity: P0
+  kind: defect
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.html'
+      - '**/*.vue'
+      pattern: dangerouslySetInnerHTML|v-html|\[innerHTML\]\s*=|innerHTML\s*=\s*(response|result|output|content|message|data)|document\.write\(
+    - type: none
+      globs:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.html'
+      - '**/*.vue'
+      pattern: DOMPurify|sanitize|purify|escapeHtml|xss
+  fix: 渲染前用 DOMPurify 之类的白名单清洗；能渲染 Markdown 就别开原始 HTML。
+  impact: 模型被诱导输出 <img onerror>，就是一条存储型 XSS。
+  derived_from: L14/pits/4

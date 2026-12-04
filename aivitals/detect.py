@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+
+from . import __version__
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +65,30 @@ def eval_signal(sig: dict[str, Any], files: list[FileInfo], profile: Profile) ->
     pattern = sig.get("pattern") or ""
     max_hits = int(sig.get("max_hits", 3))
 
+    if st == "regex_near":
+        # 两个模式在同一个文件的 ±window 行内同时出现才算命中。
+        # 用于「模型输出 + shell=True」这类必须看上下文的判断，
+        # 分开匹配会把整个仓库都算成一个文件。
+        near = re.compile(sig.get("near") or "", re.M | re.I)
+        window = int(sig.get("window", 4))
+        rx = re.compile(pattern, re.M | re.I)
+        hits: list[Evidence] = []
+        count = 0
+        for f in files:
+            if globs and not _match(f, globs):
+                continue
+            for i, line in enumerate(f.lines, 1):
+                if not rx.search(line):
+                    continue
+                lo, hi = max(0, i - 1 - window), min(len(f.lines), i + window)
+                if any(near.search(x) for x in f.lines[lo:hi]):
+                    count += 1
+                    if len(hits) < max_hits:
+                        hits.append(_ev(f, i, line))
+        if count == 0:
+            return "false", [], "邻近模式未共现"
+        return "true", hits, f"共现 {count} 处（窗口 ±{window} 行）"
+
     if st in {"regex_any", "regex_count", "none"}:
         rx = re.compile(pattern, re.M | re.I)
         hits: list[Evidence] = []
@@ -111,6 +137,8 @@ def eval_signal(sig: dict[str, Any], files: list[FileInfo], profile: Profile) ->
 
 
 def eval_detect(detect: dict[str, Any], files: list[FileInfo], profile: Profile) -> tuple[str, list[Evidence], str]:
+    if detect.get("scope") == "file":
+        detect = {k: v for k, v in detect.items() if k != "scope"}
     if "all_of" in detect:
         states = []
         ev: list[Evidence] = []
@@ -145,23 +173,84 @@ def eval_detect(detect: dict[str, Any], files: list[FileInfo], profile: Profile)
     return st, ev, d
 
 
+
+
+_IGNORE_MARK = re.compile(r"aivitals:\s*(ignore-file|ignore)\b([^#;\n]*)")
+_IGNORE_IDS = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)+")
+
+
+def _ignore_reason(finding: Finding, lines_by_file: dict[str, list[str]]) -> str:
+    """读取证据附近的行内注记。支持文件级与行级两种，带不带规则号都可以。"""
+    for ev in finding.evidence:
+        lines = lines_by_file.get(ev.file)
+        if not lines:
+            continue
+        head = lines[:8]
+        for idx, text in enumerate(head, 1):
+            m = _IGNORE_MARK.search(text)
+            if m and m.group(1) == "ignore-file":
+                ids = set(_IGNORE_IDS.findall(m.group(2)))
+                if not ids or finding.check_id in ids:
+                    return f"{ev.file}:{idx} 文件级注记"
+        for probe in (ev.line, ev.line - 1, ev.line - 2):
+            if probe < 1 or probe > len(lines):
+                continue
+            m = _IGNORE_MARK.search(lines[probe - 1])
+            if not m or m.group(1) == "ignore-file":
+                continue
+            ids = set(_IGNORE_IDS.findall(m.group(2)))
+            if not ids or finding.check_id in ids:
+                return f"{ev.file}:{probe} 行内注记"
+    return ""
+
+
 def run_checks(
     profile: Profile,
     files: list[FileInfo],
     checks: list[CheckDef],
     layer_names: dict[int, str] | None = None,
     allow_unchecked: bool = True,
+    config=None,
 ) -> AuditResult:
     findings: list[Finding] = []
     skipped: list[dict[str, str]] = []
     touched_layers: set[int] = set()
 
+    if config is not None:
+        files = [f for f in files if not config.ignores_path(f.rel)]
+
     for c in checks:
+        if config is not None and config.ignored_rule(c.id):
+            skipped.append({"check_id": c.id, "reason": "配置中已停用"})
+            continue
         if c.applies_to and profile.repo_type not in c.applies_to:
             skipped.append({"check_id": c.id, "reason": f"repo_type={profile.repo_type} 不适用"})
             continue
         if MATURITY_ORDER.get(profile.maturity, 0) < MATURITY_ORDER.get(c.maturity_gate, 0):
             skipped.append({"check_id": c.id, "reason": f"档位 {profile.maturity} 低于门槛 {c.maturity_gate}"})
+            continue
+
+        severity = config.severity_for(c.id, c.severity) if config is not None else c.severity
+        per_file = c.detect.get("scope") == "file"
+
+        if per_file:
+            # 逐文件判定：一个仓库里只要有一处写了超时，
+            # 旧的整仓判定就会放过所有没写的文件。
+            hits: list[tuple[FileInfo, str, list[Evidence], str]] = []
+            for f in files:
+                state, ev, detail = eval_detect(c.detect, [f], profile)
+                if state == "true" and ev:
+                    hits.append((f, state, ev, detail))
+            if not hits:
+                touched_layers.add(c.layer)
+                continue
+            touched_layers.add(c.layer)
+            for f, _state, ev, _detail in hits[: int(c.detect.get("max_files", 6))]:
+                findings.append(Finding(
+                    check_id=c.id, layer=c.layer, group=c.group, title=c.title,
+                    severity=severity, kind=c.kind, confidence=c.confidence, evidence=ev,
+                    impact=c.impact, fix=c.fix, derived_from=c.derived_from,
+                ))
             continue
 
         state, ev, detail = eval_detect(c.detect, files, profile)
@@ -180,9 +269,25 @@ def run_checks(
             conf = "medium"
         findings.append(Finding(
             check_id=c.id, layer=c.layer, group=c.group, title=c.title,
-            severity=c.severity, kind=c.kind, confidence=conf, evidence=ev,
+            severity=severity, kind=c.kind, confidence=conf, evidence=ev,
             impact=c.impact, fix=c.fix, derived_from=c.derived_from,
         ))
+
+    # 行内注记是「精确抑制」：只压掉写明的那条规则、那一处，
+    # 不关闭整条规则，也不影响评分（属于设计意图，不是待还的债）。
+    inline: list[Finding] = []
+    if findings:
+        lines_by_file = {f.rel: f.lines for f in files}
+        kept: list[Finding] = []
+        for f in findings:
+            reason = _ignore_reason(f, lines_by_file)
+            if reason:
+                f.inline_ignore = True
+                f.ignore_reason = reason
+                inline.append(f)
+            else:
+                kept.append(f)
+        findings = kept
 
     layers: list[LayerStatus] = []
     for layer in sorted(set(list(touched_layers) + list((layer_names or {}).keys()))):
@@ -200,5 +305,7 @@ def run_checks(
         findings=sorted(findings, key=lambda f: ({"P0": 0, "P1": 1, "P2": 2, "P3": 3}[f.severity], f.layer)),
         layers=layers,
         skipped=skipped,
+        suppressed=inline,
         generated_at=datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        version=__version__,
     )

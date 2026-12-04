@@ -65,3 +65,18 @@ checks:
 2. 在 `fixtures/` 造一个能触发它的最小样例，并写进 `expected.json`
 3. 跑 `aivitals eval --verbose`，确认 `recall` 上升且**误报仍为 0**
 4. 报告里验证证据真的指到了对的代码行
+
+## 行内精确抑制
+
+规则会误报——尤其是「检测器自己的正则字面量」这类代码。v1.0 支持在代码里就地说明，而不是关掉整条规则：
+
+```python
+# aivitals: ignore L02-P1-026 —— 这行是框架识别正则，不是对外接口
+web = bool(re.search(r"FastAPI\(|Flask\(", text_all))
+```
+
+- `# aivitals: ignore <id>[, <id>]`：作用于该行与上两行内的证据。
+- `# aivitals: ignore-file [ids]`：写在文件前 8 行，压整个文件；不带 id 表示全压。
+- 被抑制的结论进入 `report.json` 的 `suppressed`（`inline_ignore: true`），报告单独统计，**不扣分**；它和基线（历史债，仍计分）是两种语义。
+
+要求：注记必须说明原因。CI 里的自检会把「被压掉的条目」列出来，方便 review 时质疑。

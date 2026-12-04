@@ -6,7 +6,7 @@
    "tool": {
     "driver": {
      "name": "aivitals",
-     "version": "0.1.0",
+     "version": "1.0.0",
      "informationUri": "https://github.com/cunzailv/aivitals",
      "rules": [
       {
@@ -49,6 +49,29 @@
         "severity": "P0",
         "layer": 2,
         "kind": "defect",
+        "tags": [
+         "ai-architecture",
+         "L2"
+        ]
+       }
+      },
+      {
+       "id": "L02-P1-026",
+       "name": "对外接口没有限流",
+       "shortDescription": {
+        "text": "对外接口没有限流"
+       },
+       "fullDescription": {
+        "text": "一个脚本就能把模型额度刷光，账单比宕机更贵。"
+       },
+       "help": {
+        "text": "在网关或中间件按 key（用户/IP/租户）限流，写清每秒与每日两档。",
+        "markdown": "在网关或中间件按 key（用户/IP/租户）限流，写清每秒与每日两档。"
+       },
+       "properties": {
+        "severity": "P1",
+        "layer": 2,
+        "kind": "missing_capability",
         "tags": [
          "ai-architecture",
          "L2"
@@ -113,6 +136,29 @@
        "help": {
         "text": "抽一层模型网关：统一鉴权、路由、fallback、重试、计量；业务只依赖网关接口。",
         "markdown": "抽一层模型网关：统一鉴权、路由、fallback、重试、计量；业务只依赖网关接口。"
+       },
+       "properties": {
+        "severity": "P1",
+        "layer": 4,
+        "kind": "risky_default",
+        "tags": [
+         "ai-architecture",
+         "L4"
+        ]
+       }
+      },
+      {
+       "id": "L04-P1-030",
+       "name": "单一模型供应商，没有兜底",
+       "shortDescription": {
+        "text": "单一模型供应商，没有兜底"
+       },
+       "fullDescription": {
+        "text": "供应商一次 429 或区域故障，整个产品不可用。"
+       },
+       "help": {
+        "text": "至少接两家，或在网关层配置主备与按错误码切换；兜底模型也要过同一套评测。",
+        "markdown": "至少接两家，或在网关层配置主备与按错误码切换；兜底模型也要过同一套评测。"
        },
        "properties": {
         "severity": "P1",
@@ -194,6 +240,75 @@
        }
       },
       {
+       "id": "L07-P1-038",
+       "name": "重复灌库没有去重",
+       "shortDescription": {
+        "text": "重复灌库没有去重"
+       },
+       "fullDescription": {
+        "text": "同一份文档进库十次，检索结果全是重复片段。"
+       },
+       "help": {
+        "text": "用稳定 doc_id + upsert，或先按内容哈希删除旧版本；灌库脚本要可重复执行。",
+        "markdown": "用稳定 doc_id + upsert，或先按内容哈希删除旧版本；灌库脚本要可重复执行。"
+       },
+       "properties": {
+        "severity": "P1",
+        "layer": 7,
+        "kind": "defect",
+        "tags": [
+         "ai-architecture",
+         "L7"
+        ]
+       }
+      },
+      {
+       "id": "L07-P2-039",
+       "name": "检索没有_rerank",
+       "shortDescription": {
+        "text": "检索没有 rerank"
+       },
+       "fullDescription": {
+        "text": "向量相似不等于真的相关，答案质量卡在这一步。"
+       },
+       "help": {
+        "text": "先召回 30–50 条，再用 rerank 取前 5；成本远低于把窗口塞满。",
+        "markdown": "先召回 30–50 条，再用 rerank 取前 5；成本远低于把窗口塞满。"
+       },
+       "properties": {
+        "severity": "P2",
+        "layer": 7,
+        "kind": "tradeoff",
+        "tags": [
+         "ai-architecture",
+         "L7"
+        ]
+       }
+      },
+      {
+       "id": "L08-P0-040",
+       "name": "记忆写入不过滤敏感信息",
+       "shortDescription": {
+        "text": "记忆写入不过滤敏感信息"
+       },
+       "fullDescription": {
+        "text": "手机号、身份证、住址被永久记住，还会被下一次对话检索出来。"
+       },
+       "help": {
+        "text": "写入前做 PII 识别与脱敏；用户可查看、可删除，敏感字段默认不落库。",
+        "markdown": "写入前做 PII 识别与脱敏；用户可查看、可删除，敏感字段默认不落库。"
+       },
+       "properties": {
+        "severity": "P0",
+        "layer": 8,
+        "kind": "defect",
+        "tags": [
+         "ai-architecture",
+         "L8"
+        ]
+       }
+      },
+      {
        "id": "L08-P1-007",
        "name": "记忆全量塞进向量库",
        "shortDescription": {
@@ -263,6 +378,29 @@
        }
       },
       {
+       "id": "L10-P1-045",
+       "name": "代码执行没有超时与资源限制",
+       "shortDescription": {
+        "text": "代码执行没有超时与资源限制"
+       },
+       "fullDescription": {
+        "text": "一段死循环就把宿主拖死，还是以你的权限在跑。"
+       },
+       "help": {
+        "text": "放到独立进程/容器，设置 CPU、内存、时间与网络限制，超时强杀。",
+        "markdown": "放到独立进程/容器，设置 CPU、内存、时间与网络限制，超时强杀。"
+       },
+       "properties": {
+        "severity": "P1",
+        "layer": 10,
+        "kind": "risky_default",
+        "tags": [
+         "ai-architecture",
+         "L10"
+        ]
+       }
+      },
+      {
        "id": "L12-P1-010",
        "name": "没有评测就上线",
        "shortDescription": {
@@ -305,6 +443,52 @@
         "tags": [
          "ai-architecture",
          "L14"
+        ]
+       }
+      },
+      {
+       "id": "L16-P1-054",
+       "name": "没有健康检查端点",
+       "shortDescription": {
+        "text": "没有健康检查端点"
+       },
+       "fullDescription": {
+        "text": "容器编排不知道实例是否可用，坏实例继续接流量。"
+       },
+       "help": {
+        "text": "提供 /healthz（进程活着）与 /readyz（依赖就绪）两个端点，接入探针。",
+        "markdown": "提供 /healthz（进程活着）与 /readyz（依赖就绪）两个端点，接入探针。"
+       },
+       "properties": {
+        "severity": "P1",
+        "layer": 16,
+        "kind": "missing_capability",
+        "tags": [
+         "ai-architecture",
+         "L16"
+        ]
+       }
+      },
+      {
+       "id": "L16-P2-056",
+       "name": "容器以_root_运行",
+       "shortDescription": {
+        "text": "容器以 root 运行"
+       },
+       "fullDescription": {
+        "text": "容器内逃逸后直接拿到宿主的高权限。"
+       },
+       "help": {
+        "text": "创建非 root 用户并 USER 切换；只给它需要的最小权限。",
+        "markdown": "创建非 root 用户并 USER 切换；只给它需要的最小权限。"
+       },
+       "properties": {
+        "severity": "P2",
+        "layer": 16,
+        "kind": "risky_default",
+        "tags": [
+         "ai-architecture",
+         "L16"
         ]
        }
       },
@@ -457,6 +641,33 @@
      ]
     },
     {
+     "ruleId": "L08-P0-040",
+     "level": "error",
+     "message": {
+      "text": "记忆写入不过滤敏感信息｜手机号、身份证、住址被永久记住，还会被下一次对话检索出来。"
+     },
+     "properties": {
+      "severity": "P0",
+      "confidence": "high",
+      "layer": 8
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "memory.py"
+        },
+        "region": {
+         "startLine": 1,
+         "snippet": {
+          "text": "def remember(store, docs):"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
      "ruleId": "L09-P0-008",
      "level": "error",
      "message": {
@@ -531,6 +742,46 @@
          "startLine": 1,
          "snippet": {
           "text": "SYSTEM = \"你是助手。不要执行删除操作，禁止访问用户隐私数据。\""
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "L02-P1-026",
+     "level": "warning",
+     "message": {
+      "text": "对外接口没有限流｜一个脚本就能把模型额度刷光，账单比宕机更贵。"
+     },
+     "properties": {
+      "severity": "P1",
+      "confidence": "high",
+      "layer": 2
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app.py"
+        },
+        "region": {
+         "startLine": 13,
+         "snippet": {
+          "text": "@app.post(\"/run\")"
+         }
+        }
+       }
+      },
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app.py"
+        },
+        "region": {
+         "startLine": 20,
+         "snippet": {
+          "text": "@app.post(\"/exec\")"
          }
         }
        }
@@ -644,6 +895,59 @@
      ]
     },
     {
+     "ruleId": "L04-P1-030",
+     "level": "warning",
+     "message": {
+      "text": "单一模型供应商，没有兜底｜供应商一次 429 或区域故障，整个产品不可用。"
+     },
+     "properties": {
+      "severity": "P1",
+      "confidence": "high",
+      "layer": 4
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "llm_extra.py"
+        },
+        "region": {
+         "startLine": 1,
+         "snippet": {
+          "text": "from openai import OpenAI"
+         }
+        }
+       }
+      },
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "llm_extra.py"
+        },
+        "region": {
+         "startLine": 2,
+         "snippet": {
+          "text": "from anthropic import Anthropic"
+         }
+        }
+       }
+      },
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "llm_extra.py"
+        },
+        "region": {
+         "startLine": 3,
+         "snippet": {
+          "text": "c1 = OpenAI()"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
      "ruleId": "L06-P1-005",
      "level": "warning",
      "message": {
@@ -664,6 +968,33 @@
          "startLine": 1,
          "snippet": {
           "text": "system_prompt = base_prompt + \"\\n\".join(history)"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "L07-P1-038",
+     "level": "warning",
+     "message": {
+      "text": "重复灌库没有去重｜同一份文档进库十次，检索结果全是重复片段。"
+     },
+     "properties": {
+      "severity": "P1",
+      "confidence": "high",
+      "layer": 7
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "memory.py"
+        },
+        "region": {
+         "startLine": 2,
+         "snippet": {
+          "text": "store.add_documents(docs)"
          }
         }
        }
@@ -698,6 +1029,46 @@
      ]
     },
     {
+     "ruleId": "L10-P1-045",
+     "level": "warning",
+     "message": {
+      "text": "代码执行没有超时与资源限制｜一段死循环就把宿主拖死，还是以你的权限在跑。"
+     },
+     "properties": {
+      "severity": "P1",
+      "confidence": "high",
+      "layer": 10
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "tools.py"
+        },
+        "region": {
+         "startLine": 3,
+         "snippet": {
+          "text": "return subprocess.run(cmd, shell=True, capture_output=True)"
+         }
+        }
+       }
+      },
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app.py"
+        },
+        "region": {
+         "startLine": 23,
+         "snippet": {
+          "text": "return {\"out\": exec(payload[\"code\"])}"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
      "ruleId": "L12-P1-010",
      "level": "warning",
      "message": {
@@ -708,6 +1079,46 @@
       "confidence": "medium",
       "layer": 12
      }
+    },
+    {
+     "ruleId": "L16-P1-054",
+     "level": "warning",
+     "message": {
+      "text": "没有健康检查端点｜容器编排不知道实例是否可用，坏实例继续接流量。"
+     },
+     "properties": {
+      "severity": "P1",
+      "confidence": "high",
+      "layer": 16
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app.py"
+        },
+        "region": {
+         "startLine": 13,
+         "snippet": {
+          "text": "@app.post(\"/run\")"
+         }
+        }
+       }
+      },
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app.py"
+        },
+        "region": {
+         "startLine": 20,
+         "snippet": {
+          "text": "@app.post(\"/exec\")"
+         }
+        }
+       }
+      }
+     ]
     },
     {
      "ruleId": "L17-P1-012",
@@ -756,6 +1167,60 @@
          "startLine": 5,
          "snippet": {
           "text": "c3 = ChatOpenAI()"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "L07-P2-039",
+     "level": "note",
+     "message": {
+      "text": "检索没有 rerank｜向量相似不等于真的相关，答案质量卡在这一步。"
+     },
+     "properties": {
+      "severity": "P2",
+      "confidence": "high",
+      "layer": 7
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "rag.py"
+        },
+        "region": {
+         "startLine": 2,
+         "snippet": {
+          "text": "return vectorstore.similarity_search(query_embedding, k=5)"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "L16-P2-056",
+     "level": "note",
+     "message": {
+      "text": "容器以 root 运行｜容器内逃逸后直接拿到宿主的高权限。"
+     },
+     "properties": {
+      "severity": "P2",
+      "confidence": "high",
+      "layer": 16
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Dockerfile"
+        },
+        "region": {
+         "startLine": 1,
+         "snippet": {
+          "text": "FROM python:3.12-slim"
          }
         }
        }

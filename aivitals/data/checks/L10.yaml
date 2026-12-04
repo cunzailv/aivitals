@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L10-P0-009
   layer: 10
@@ -63,3 +63,62 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L10-P0-044
+  layer: 10
+  group: A
+  title: shell=True 拼接模型输出
+  severity: P0
+  kind: defect
+  maturity_gate: internal
+  detect:
+    any_of:
+    - type: regex_near
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: shell\s*=\s*True|/bin/sh|child_process\.exec\(|execSync\(|Runtime\.getRuntime\(\)\.exec
+      near: f[\"'][^\"']*\{|\.format\(|\+\s*(model|output|result|response|text|code)
+      window: 5
+    - type: regex_near
+      globs: *id001
+      pattern: os\.system\(|subprocess\.(call|run|Popen)\([^)]*\+
+      near: (model|llm|output|response|completion|tool_input)
+      window: 3
+  fix: 不要经过 shell：用参数数组调用；必须拼字符串时做白名单校验并禁用元字符。
+  impact: 模型输出一句 `; rm -rf /` 就是一条命令注入链。
+  derived_from: L10/pits/1
+- id: L10-P1-045
+  layer: 10
+  group: B
+  title: 代码执行没有超时与资源限制
+  severity: P1
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: \bexec\(|\beval\(|subprocess\.(run|Popen|call)|child_process|Runtime\.getRuntime
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: timeout|timeoutMs|setrlimit|resource\.|maxBuffer|kill\(|limits\.
+  fix: 放到独立进程/容器，设置 CPU、内存、时间与网络限制，超时强杀。
+  impact: 一段死循环就把宿主拖死，还是以你的权限在跑。
+  derived_from: L10/pits/2

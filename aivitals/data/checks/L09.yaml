@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L09-P0-008
   layer: 9
@@ -34,3 +34,47 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L09-P1-042
+  layer: 9
+  group: A
+  title: 工具参数没有 schema 校验
+  severity: P1
+  kind: defect
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: json\.loads\(\s*(tool_call\.function\.)?arguments?\b|json\.loads\(\s*(args|arguments)\[|JSON\.parse\(\s*[\w.]*arguments?\b|tool_call\.function\.arguments|tool_input
+    - type: none
+      globs: *id001
+      pattern: validate|model_validate|parse_obj|jsonschema|zod|pydantic|ajv|schema\.
+  fix: 工具入参先做 schema 校验并给出可读错误，再执行副作用。
+  impact: 模型编一个字段就把下游打崩，错误还会被当成工具结果喂回模型。
+  derived_from: L9/pits/1
+- id: L09-P0-043
+  layer: 9
+  group: A
+  title: 对外 MCP 服务没有鉴权
+  severity: P0
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: FastMCP|McpServer|@modelcontextprotocol|mcp\.server|StreamableHTTPServerTransport
+    - type: regex_any
+      globs: *id001
+      pattern: sse|streamable|transport.*http|--port|uvicorn|app\.run
+    - type: none
+      globs: *id001
+      pattern: api_key|apikey|authorization|bearer|oauth|auth_token|verify_token
+  fix: HTTP/SSE 传输必须带鉴权（Bearer 或 mTLS），并按调用方限制可用工具。
+  impact: 任何扫到端口的人都能调用你的工具，等于把内网能力公开。
+  derived_from: L9/pits/2

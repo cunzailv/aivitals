@@ -1,0 +1,5 @@
+{
+  "ignore_paths": ["fixtures/**", "tests/**", "examples/**"],
+  "fail_on": "P1",
+  "formats": ["json", "md", "html"]
+}

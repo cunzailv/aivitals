@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L12-P1-010
   layer: 12
@@ -35,3 +35,36 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L12-P1-047
+  layer: 12
+  group: A
+  title: 有评测但没有基线阈值
+  severity: P1
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.yaml'
+      - '**/*.yml'
+      pattern: deepeval|ragas|promptfoo|run_eval|eval_dataset|golden_set|evals/
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.yaml'
+      - '**/*.yml'
+      - '**/*.json'
+      pattern: threshold|min_score|baseline|fail_under|assert.*>=|expected_score
+  fix: 把上一次的分数写进基线，低于阈值即失败；评测集变更要单独审。
+  impact: 评测跑完只打印一个数字，退步了也没人拦。
+  derived_from: L12/pits/2

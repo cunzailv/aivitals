@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L07-P0-006
   layer: 7
@@ -34,3 +34,62 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L07-P1-037
+  layer: 7
+  group: B
+  title: 文档切块没有重叠
+  severity: P1
+  kind: tradeoff
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: chunk_size|chunkSize|split_text|TextSplitter|splitDocuments
+    - type: none
+      globs: *id001
+      pattern: chunk_overlap|chunkOverlap|overlap
+  fix: chunk_overlap 设为 chunk_size 的 10–20%，并在边界处保留段落标题。
+  impact: 跨段的答案被切两半，检索到了也答不全。
+  derived_from: L7/pits/2
+- id: L07-P1-038
+  layer: 7
+  group: B
+  title: 重复灌库没有去重
+  severity: P1
+  kind: defect
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: add_documents|add_texts|collection\.add|vector_store\.add|index\.add
+    - type: none
+      globs: *id001
+      pattern: upsert|dedup|content_hash|doc_id|document_id|delete_by|where=|ids=
+  fix: 用稳定 doc_id + upsert，或先按内容哈希删除旧版本；灌库脚本要可重复执行。
+  impact: 同一份文档进库十次，检索结果全是重复片段。
+  derived_from: L7/pits/3
+- id: L07-P2-039
+  layer: 7
+  group: C
+  title: 检索没有 rerank
+  severity: P2
+  kind: tradeoff
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: similarity_search|vectorstore\.search|retriever\.invoke|retriever\.get_relevant|top_k|topK
+    - type: none
+      globs: *id001
+      pattern: rerank|Reranker|cohere\.rerank|bge-reranker|cross-encoder|cross_encoder
+  fix: 先召回 30–50 条，再用 rerank 取前 5；成本远低于把窗口塞满。
+  impact: 向量相似不等于真的相关，答案质量卡在这一步。
+  derived_from: L7/pits/4

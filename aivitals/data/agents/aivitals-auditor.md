@@ -10,7 +10,7 @@ model: inherit
 ## 流程
 
 1. 确认可用：`aivitals --version`。没有就装：
-   `pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-0.3.0-py3-none-any.whl"`
+   `pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-1.0.0-py3-none-any.whl"`
    国内网络超时加前缀：`https://gh-proxy.com/https://github.com/...`
 2. 扫描并同时校验宣称：
    `aivitals scan <path> --doc README.md --format md,json,sarif --out .aivitals-report`

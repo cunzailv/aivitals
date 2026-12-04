@@ -3,27 +3,21 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-from . import assets, claims as claims_mod, detect, profile as prof, prompts, report, rules
-from .model import AuditResult
+from . import assets, claims as claims_mod, config as config_mod, diff as diff_mod, engine, prompts, report, rules
+from . import score as score_mod
 
-VERSION = "0.3.0"
+VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(__file__).resolve().parent / "data"
 DEFAULT_CHECKS = DATA / "checks"
-CORPUS = DATA / "architecture.json"
 
 
 def layer_names() -> dict[int, str]:
-    try:
-        data = json.loads(CORPUS.read_text(encoding="utf-8"))
-        return {int(l["id"]): l["name"] for l in data.get("LAYERS", [])}
-    except (OSError, ValueError, KeyError):
-        return {}
+    return engine.layer_names(DATA / "architecture.json")
 
 
 def _ingest(target: str) -> tuple[Path, tempfile.TemporaryDirectory | None]:
@@ -47,114 +41,63 @@ def _ingest(target: str) -> tuple[Path, tempfile.TemporaryDirectory | None]:
     return p, None
 
 
+def _load_config(root: Path | None, explicit: str | None) -> config_mod.Config:
+    cfg = config_mod.load(root, Path(explicit) if explicit else None)
+    for w in cfg.warnings:
+        print(f"[config] {w}", file=sys.stderr)
+    return cfg
+
+
+def _print_result(outcome: engine.ScanOutcome) -> None:
+    result, sc = outcome.result, outcome.score
+    p = result.profile
+    s = report.summary(result)
+    print(f"AIVitals · {p.root}")
+    print(f"  类型 {p.repo_type} / 档位 {p.maturity} / {p.file_count} 文件 / {p.loc} 行")
+    print(f"  {score_mod.describe(sc)} · P0 {s['p0']} · P1 {s['p1']} · 已检查 {s['layers_checked']}/17 层")
+    for d in sc["dimensions"]:
+        print(f"    {d['name']:<8} {d['score'] if d['measured'] else '未测':>6}  P0 {d['counts']['P0']} · P1 {d['counts']['P1']}")
+    for f in result.findings[:5]:
+        ev = f.evidence[0] if f.evidence else None
+        where = f"  {ev.file}:{ev.line}" if ev and ev.line else ""
+        print(f"  [{f.severity}] {f.title}  ({f.check_id}){where}")
+    if len(result.findings) > 5:
+        print(f"  … 另有 {len(result.findings) - 5} 条")
+    if outcome.baseline_note:
+        print(f"  {outcome.baseline_note}")
+    if outcome.written:
+        print("  输出：" + ", ".join(str(p) for p in outcome.written))
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     root, tmp = _ingest(args.target)
     try:
-        checks, errs = rules.load(Path(args.checks))
-        if errs:
-            for e in errs:
+        cfg = _load_config(root, args.config)
+        docs = args.doc if args.doc is not None else list(cfg.get("docs") or [])
+        previous = None
+        if args.diff:
+            previous = json.loads(Path(args.diff).expanduser().read_text(encoding="utf-8"))
+        outcome = engine.scan(
+            root=root, checks_dir=Path(args.checks), config=cfg, data_dir=DATA,
+            docs=docs, maturity=args.maturity, baseline=args.baseline,
+            update_baseline=args.update_baseline,
+            formats=[f.strip().lower() for f in args.format.split(",") if f.strip()],
+            outdir=Path(args.out).expanduser(), previous=previous,
+        )
+        _print_result(outcome)
+        if outcome.rule_errors:
+            for e in outcome.rule_errors:
                 print(f"[rules] {e}", file=sys.stderr)
-        if not checks:
-            raise SystemExit("没有可用规则")
-        profile, files = prof.build(root, rules.languages_covered(checks))
-        if args.maturity:
-            profile.maturity = args.maturity
-        result = detect.run_checks(profile, files, checks, layer_names())
-
-        claim_results, claim_docs, claim_pairs = [], [], []
-        if args.doc:
-            preds, perrs = claims_mod.load_predicates(Path(args.predicates))
-            for e in perrs:
-                print(f"[claims] {e}", file=sys.stderr)
-            for raw in args.doc:
-                p = Path(raw) if Path(raw).is_absolute() else root / raw
-                if p.exists():
-                    claim_docs.append(p)
-                    rs = claims_mod.run(root, p, files, profile, preds)
-                    claim_results.extend(rs)
-                    claim_pairs.append((p, rs))
-                else:
-                    print(f"[claims skip] 文档不存在：{p}", file=sys.stderr)
-
-        baseline_note = ""
-        if args.baseline:
-            bp = Path(args.baseline).expanduser()
-
-            def _fp(f):
-                ev = f.evidence[0] if f.evidence else None
-                return f"{f.check_id}|{ev.file if ev else ''}|{ev.line if ev else 0}"
-
-            fps = {_fp(f) for f in result.findings}
-            if args.update_baseline:
-                bp.parent.mkdir(parents=True, exist_ok=True)
-                bp.write_text(json.dumps({"version": 1, "fingerprints": sorted(fps)},
-                                         ensure_ascii=False, indent=1), encoding="utf-8")
-                baseline_note = f"基线已写入 {bp}（{len(fps)} 条）"
-            else:
-                known = set()
-                if bp.exists():
-                    known = set(json.loads(bp.read_text(encoding="utf-8")).get("fingerprints", []))
-                kept = [f for f in result.findings if _fp(f) not in known]
-                result.suppressed = [f for f in result.findings if _fp(f) in known]
-                suppressed = len(result.suppressed)
-                result.findings = kept
-                baseline_note = f"基线抑制 {suppressed} 条既有问题（仅报新增）"
-
-        outdir = Path(args.out).expanduser()
-        outdir.mkdir(parents=True, exist_ok=True)
-        formats = [f.strip().lower() for f in args.format.split(",") if f.strip()]
-        written = []
-        if "json" in formats:
-            p = outdir / "report.json"
-            data = report.to_json(result)
-            if claim_pairs:
-                data["claims"] = {
-                    "documents": [str(d) for d, _ in claim_pairs],
-                    "results": [r.to_dict() for _, rs in claim_pairs for r in rs],
-                    "disclaimer": "未找到证据不等于没有实现；矛盾仅表示当前代码与声明不一致。",
-                }
-            p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-            written.append(p)
-        if "md" in formats or "markdown" in formats:
-            p = outdir / "report.md"
-            md = report.to_markdown(result)
-            if claim_pairs:
-                md += "\n\n## 声明对正\n\n" + "\n\n".join(
-                    claims_mod.to_markdown(rs, d) for d, rs in claim_pairs)
-            p.write_text(md, encoding="utf-8")
-            written.append(p)
-        if "sarif" in formats:
-            p = outdir / "report.sarif"
-            p.write_text(json.dumps(report.to_sarif(result), ensure_ascii=False, indent=1), encoding="utf-8")
-            written.append(p)
-        if "html" in formats:
-            p = outdir / "report.html"
-            p.write_text(report.to_html(result), encoding="utf-8")
-            written.append(p)
-
-        s = report.summary(result)
-        print(f"AIVitals · {profile.root}")
-        print(f"  类型 {profile.repo_type} / 档位 {profile.maturity} / {profile.file_count} 文件 / {profile.loc} 行")
-        print(f"  P0 {s['p0']} · P1 {s['p1']} · 已检查 {s['layers_checked']}/17 层 · 总体 {s['overall']}")
-        for f in result.findings[:5]:
-            print(f"  [{f.severity}] {f.title}  ({f.check_id})")
-        if len(result.findings) > 5:
-            print(f"  … 另有 {len(result.findings) - 5} 条")
-        print("  输出：" + ", ".join(str(p) for p in written))
-
-        if args.fail_on:
+        fail_on = args.fail_on or cfg.get("fail_on")
+        if fail_on:
             order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-            threshold = order[args.fail_on]
-            hits = [f for f in result.findings if order[f.severity] <= threshold]
-            return 2 if args.fail_on == "P0" and hits else (1 if hits else 0)
+            hits = [f for f in outcome.result.findings if order[f.severity] <= order[fail_on]]
+            if hits:
+                return 2 if fail_on == "P0" else 1
         return 0
     finally:
         if tmp is not None:
-            if args.keep_clone:
-                print(f"[clone 保留] {root}", file=sys.stderr)
-                tmp.cleanup = lambda: None  # type: ignore[method-assign]
-            else:
-                tmp.cleanup()
+            tmp.cleanup()
 
 
 def cmd_claims(args: argparse.Namespace) -> int:
@@ -171,8 +114,9 @@ def cmd_claims(args: argparse.Namespace) -> int:
     if not docs:
         raise SystemExit("没有可用文档（默认找 README.md）")
 
-    profile, files = prof.build(root)
-    preds, perrs = claims_mod.load_predicates(Path(args.predicates))
+    from . import claims as cm, profile as prof
+    profile_obj, files = prof.build(root)
+    preds, perrs = cm.load_predicates(Path(args.predicates))
     for e in perrs:
         print(f"[claims] {e}", file=sys.stderr)
     if not preds:
@@ -180,11 +124,11 @@ def cmd_claims(args: argparse.Namespace) -> int:
 
     results = []
     for doc in docs:
-        results.extend(claims_mod.run(root, doc, files, profile, preds))
+        results.extend(cm.run(root, doc, files, profile_obj, preds))
 
     outdir = Path(args.out).expanduser()
     outdir.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(claims_mod.to_markdown([r for r in results], d) for d in docs)
+    body = "\n".join(cm.to_markdown([r for r in results], d) for d in docs)
     (outdir / "claims.md").write_text("# 声明校验报告\n\n" + body, encoding="utf-8")
     (outdir / "claims.json").write_text(json.dumps({
         "documents": [str(d) for d in docs],
@@ -192,7 +136,7 @@ def cmd_claims(args: argparse.Namespace) -> int:
         "disclaimer": "未找到证据不等于没有实现；矛盾仅表示当前代码与声明不一致。",
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    counts = {v: sum(1 for r in results if r.verdict == v) for v in claims_mod.VERDICTS}
+    counts = {v: sum(1 for r in results if r.verdict == v) for v in cm.VERDICTS}
     print(f"AIVitals claims · {root}")
     print(f"  文档 {len(docs)} 份 · 声明 {len(results)} 条 · 矛盾 {counts['contradicted']} · 部分 {counts['partial']} · 已证实 {counts['confirmed']} · 未证 {counts['unsupported']}")
     for r in results:
@@ -201,54 +145,107 @@ def cmd_claims(args: argparse.Namespace) -> int:
     return 2 if counts["contradicted"] else 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    before = json.loads(Path(args.before).expanduser().read_text(encoding="utf-8"))
+    after = json.loads(Path(args.after).expanduser().read_text(encoding="utf-8"))
+    d = diff_mod.compare(before, after)
+    if args.json:
+        print(json.dumps(d, ensure_ascii=False, indent=2))
+    else:
+        print(diff_mod.to_markdown(d))
+        if d["delta"] is not None:
+            print(f"\n结论：{d['verdict']}（{d['before']['total']} → {d['after']['total']}）")
+    return 0 if (d["delta"] or 0) >= 0 else 1
+
+
 def cmd_checks(args: argparse.Namespace) -> int:
-    checks, errs = rules.load(Path(args.checks))
+    cfg = _load_config(None, args.config)
+    checks, errs = engine.load_checks(Path(args.checks), None, list(cfg.get("extra_checks") or []))
     for e in errs:
         print(f"[err] {e}", file=sys.stderr)
-    print(f"{len(checks)} 条规则")
+    print(f"{len(checks)} 条规则（覆盖 {len({c.layer for c in checks})}/17 层）")
     for c in checks:
-        print(f"  {c.id:<14} L{c.layer:<2} {c.severity:<2} {c.kind:<16} gate={c.maturity_gate:<11} {c.title}")
+        flag = "off" if cfg.ignored_rule(c.id) else "on "
+        print(f"  {c.id:<14} L{c.layer:<2} {c.severity:<2} {c.kind:<17} gate={c.maturity_gate:<12} {flag} {c.title}")
     return 1 if errs else 0
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    fixtures = Path(args.fixtures)
-    cases = sorted(p for p in fixtures.iterdir() if (p / "expected.json").exists())
-    if not cases:
-        raise SystemExit(f"没有找到带 expected.json 的样例：{fixtures}")
-    checks, errs = rules.load(Path(args.checks))
-    if errs:
-        for e in errs:
-            print(f"[rules] {e}", file=sys.stderr)
-    rows = []
-    total_expect = total_hit = total_forbid = total_fp = 0
-    for case in cases:
-        exp = json.loads((case / "expected.json").read_text(encoding="utf-8"))
-        profile, files = prof.build(case, rules.languages_covered(checks))
-        result = detect.run_checks(profile, files, checks, layer_names())
-        got = {f.check_id for f in result.findings}
-        expect = set(exp.get("expect", []))
-        forbid = set(exp.get("forbid", []))
-        hit = len(expect & got)
-        fp = len(forbid & got)
-        total_expect += len(expect)
-        total_hit += hit
-        total_forbid += len(forbid)
-        total_fp += fp
-        recall = hit / len(expect) if expect else 1.0
-        rows.append((case.name, len(expect), hit, recall, fp, exp.get("maturity"), profile.maturity))
-        if args.verbose:
-            miss = sorted(expect - got)
-            if miss:
-                print(f"  {case.name} 漏报: {miss}")
+    from . import evaluation
+
+    summary, errs, ok = evaluation.run_all(Path(args.fixtures), Path(args.checks), args.min_recall)
+    for e in errs:
+        print(f"[rules] {e}", file=sys.stderr)
+    if args.verbose:
+        for row in summary["cases"]:
+            if row["missed"]:
+                print(f"  {row['case']} 漏报: {row['missed']}")
+            if row["extra"]:
+                print(f"  {row['case']} 额外: {row['extra']}")
     print(f"{'样例':<28}{'期望':>5}{'命中':>5}{'召回':>8}{'误报':>6}{'档位(期望/实际)':>18}")
-    for name, ne, nh, rc, fp, em, am in rows:
-        print(f"{name:<28}{ne:>5}{nh:>5}{rc:>8.2f}{fp:>6}{str(em)+'/'+str(am):>18}")
-    recall = total_hit / total_expect if total_expect else 1.0
-    print(f"\n汇总 recall={recall:.3f}  false_positive={total_fp}（对照 {total_forbid} 条禁止项）")
-    ok = recall >= args.min_recall and total_fp == 0
+    for row in summary["cases"]:
+        gate = f"{row['maturity_expected']}/{row['maturity_actual']}"
+        print(f"{row['case']:<28}{row['expect']:>5}{row['hit']:>5}{row['recall']:>8.2f}{row['false_positive']:>6}{gate:>18}")
+    print(f"\n汇总 recall={summary['recall']:.3f}  false_positive={summary['false_positive']}"
+          f"（对照 {summary['forbid_total']} 条禁止项）")
     print("门禁：" + ("PASS" if ok else "FAIL") + f"（recall≥{args.min_recall} 且 误报=0）")
     return 0 if ok else 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    from . import server
+    return server.serve(Path(args.path).expanduser(), host=args.host, port=args.port,
+                        open_browser=args.open, checks_dir=Path(args.checks))
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    root = Path(args.root).expanduser()
+    cfg = _load_config(root, args.config)
+    if args.init:
+        path = config_mod.project_path(root)
+        if path.exists() and not args.force:
+            print(f"已存在：{path}（加 --force 覆盖）")
+            return 1
+        config_mod.save(path, cfg.data)
+        print(f"已写入 {path}")
+        return 0
+    print(json.dumps(cfg.to_dict(), ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_rules_new(args: argparse.Namespace) -> int:
+    target = Path(args.at).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    path = target / f"{args.layer}.yaml"
+    tpl = f"""yaml_version: 0.2
+as_of: '{args.date}'
+checks:
+- id: {args.id}
+  layer: {args.layer_number}
+  group: A
+  title: {args.title}
+  severity: {args.severity}
+  kind: defect
+  detect:
+    all_of:
+    - type: regex_any
+      globs: ['**/*.py']
+      pattern: 'TODO'
+  fix: 写清楚怎么改，具体到动作。
+  impact: 写清楚不改会发生什么。
+  derived_from: {args.derived_from or 'local/1'}
+  maturity_gate: {args.gate}
+"""
+    if path.exists():
+        if not args.force:
+            print(f"已存在：{path}（加 --force 覆盖）")
+            return 1
+        tpl = ""
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(tpl if tpl else "")
+    print(f"已写入 {path}")
+    print("下一步：补 pattern / fixture / expected.json，再跑 aivitals eval")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -259,15 +256,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("scan", help="扫描一个仓库")
     s.add_argument("target", help="本地路径或 GitHub URL")
     s.add_argument("--checks", default=str(DEFAULT_CHECKS), help="规则目录")
+    s.add_argument("--config", help="额外配置文件（覆盖项目与全局配置）")
     s.add_argument("--maturity", choices=["prototype", "internal", "production", "multi_tenant"], help="覆盖档位判定")
-    s.add_argument("--format", default="md,json,sarif", help="md,json,sarif,html")
+    s.add_argument("--format", default="md,json,html", help="md,json,sarif,html")
     s.add_argument("--out", default="./aivitals-report", help="输出目录")
     s.add_argument("--fail-on", choices=["P0", "P1", "P2", "P3"], help="达到该级别返回非零退出码")
-    s.add_argument("--keep-clone", action="store_true", help="保留临时 clone（调试用）")
     s.add_argument("--doc", action="append", default=None, help="同时校验声明：相对仓库的文档路径，可多次")
     s.add_argument("--predicates", default=str(DATA / "claims" / "predicates.yaml"))
     s.add_argument("--baseline", help="基线文件：只报基线之外的新增问题")
     s.add_argument("--update-baseline", action="store_true", help="把当前问题写成基线")
+    s.add_argument("--diff", help="与上一份 report.json 对比，报告里带新增/修复")
     s.set_defaults(func=cmd_scan)
 
     cl = sub.add_parser("claims", help="校验文档声明与代码是否一致")
@@ -275,10 +273,17 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--doc", action="append", default=None, help="相对仓库的文档路径，可多次；默认 README.md")
     cl.add_argument("--predicates", default=str(DATA / "claims" / "predicates.yaml"))
     cl.add_argument("--out", default="./aivitals-report")
-    cl.set_defaults(func=cmd_claims, doc=["README.md"] if True else [])
+    cl.set_defaults(func=cmd_claims, doc=["README.md"])
+
+    d = sub.add_parser("diff", help="对比两份 report.json")
+    d.add_argument("before")
+    d.add_argument("after")
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_diff)
 
     c = sub.add_parser("checks", help="列出规则")
     c.add_argument("--checks", default=str(DEFAULT_CHECKS))
+    c.add_argument("--config")
     c.set_defaults(func=cmd_checks)
 
     e = sub.add_parser("eval", help="用标注样例评测规则")
@@ -287,6 +292,36 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--min-recall", type=float, default=0.8)
     e.add_argument("--verbose", action="store_true")
     e.set_defaults(func=cmd_eval)
+
+    sv = sub.add_parser("serve", help="启动本地平台（浏览器打开体检工作台）")
+    sv.add_argument("--path", default=".", help="默认管理的项目目录")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=7878)
+    sv.add_argument("--open", action="store_true", help="启动后自动开浏览器")
+    sv.add_argument("--checks", default=str(DEFAULT_CHECKS))
+    sv.set_defaults(func=cmd_serve)
+
+    cf = sub.add_parser("config", help="查看 / 初始化项目配置")
+    cf.add_argument("--root", default=".")
+    cf.add_argument("--config")
+    cf.add_argument("--init", action="store_true", help="把当前生效配置写入 <root>/.aivitals/config.json")
+    cf.add_argument("--force", action="store_true")
+    cf.set_defaults(func=cmd_config)
+
+    rn = sub.add_parser("rule", help="规则脚手架")
+    rsub = rn.add_subparsers(dest="action", required=True)
+    rnew = rsub.add_parser("new", help="生成一条规则骨架")
+    rnew.add_argument("--id", required=True)
+    rnew.add_argument("--layer", required=True, help="层文件，如 L05")
+    rnew.add_argument("--layer-number", type=int, required=True)
+    rnew.add_argument("--title", required=True)
+    rnew.add_argument("--severity", default="P1", choices=["P0", "P1", "P2", "P3"])
+    rnew.add_argument("--gate", default="internal", choices=["prototype", "internal", "production", "multi_tenant"])
+    rnew.add_argument("--derived-from", default="")
+    rnew.add_argument("--at", default=".aivitals/rules")
+    rnew.add_argument("--date", default="2026-12-04")
+    rnew.add_argument("--force", action="store_true")
+    rnew.set_defaults(func=cmd_rules_new)
 
     m = sub.add_parser("mcp", help="以 MCP Server 方式运行（stdio）")
     m.add_argument("--checks", default=str(DEFAULT_CHECKS))
@@ -300,8 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
     ing.set_defaults(func=cmd_ingest)
 
     pr = sub.add_parser("prompt", help="打印可直接粘给 AI 的提示词")
-    pr.add_argument("--for", dest="kind", default="audit", choices=["audit", "claims", "fix", "ci"],
-                    help="场景：体检 / 声明对正 / 逐条修复 / CI 接入")
+    pr.add_argument("--for", dest="kind", default="audit", choices=["audit", "claims", "fix", "ci", "platform"],
+                    help="场景：体检 / 声明对正 / 逐条修复 / CI 接入 / 平台")
     pr.add_argument("--lang", default="zh", choices=["zh", "en"])
     pr.add_argument("--copy", action="store_true", help="同时复制到剪贴板（macOS）")
     pr.set_defaults(func=cmd_prompt)
@@ -369,7 +404,6 @@ def cmd_asset_show(args: argparse.Namespace) -> int:
 
 
 def cmd_workflow_list(args: argparse.Namespace) -> int:
-    import yaml
     from . import workflow as wf_mod
     rows = wf_mod.load_all(DATA / "workflows")
     print(f"{len(rows)} 条工作流")

@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L03-P0-002
   layer: 3
@@ -94,3 +94,57 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L03-P1-029
+  layer: 3
+  group: A
+  title: CORS 允许任意来源
+  severity: P1
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    type: regex_any
+    globs:
+    - '**/*.py'
+    - '**/*.ts'
+    - '**/*.tsx'
+    - '**/*.js'
+    - '**/*.jsx'
+    - '**/*.go'
+    - '**/*.java'
+    pattern: allow_origins\s*=\s*\[\s*[\"']\*[\"']|Access-Control-Allow-Origin[\"']?\s*[:,]\s*[\"']\*|origin\s*:\s*[\"']\*[\"']|add_argument\([\"']--cors
+    max_hits: 2
+  fix: 列出明确的前端域名；需要携带 Cookie 时禁止用 *，改为白名单回显。
+  impact: 任意网站都能用受害者的浏览器会话调用你的接口。
+  derived_from: L3/pits/4
+- id: L03-P0-028
+  layer: 3
+  group: A
+  title: 关闭了 JWT 签名校验
+  severity: P0
+  kind: defect
+  maturity_gate: internal
+  detect:
+    any_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: verify_signature[\"']?\s*[:=]\s*False|verify_signature\s*=\s*False|verify\s*=\s*False|ignoreExpiration\s*:\s*true|algorithms\s*=\s*\[\s*[\"']none[\"']
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: jwt\.decode\([^)]*options\s*=\s*\{[^}]*verify_signature
+  fix: 恢复签名与过期校验；需要本地调试时用独立环境变量开关，并在启动日志里显式告警。
+  impact: 任何人自己签一个 token 就能冒充任意用户，等于没有登录。
+  derived_from: L3/pits/1

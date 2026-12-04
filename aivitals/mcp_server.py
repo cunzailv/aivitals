@@ -18,7 +18,7 @@ from . import claims as claims_mod, detect, profile as prof, report, rules
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "aivitals"
-SERVER_VERSION = "0.3.0"
+SERVER_VERSION = "1.0.0"
 
 TOOLS = [
     {
@@ -30,6 +30,8 @@ TOOLS = [
                 "path": {"type": "string", "description": "本地仓库绝对路径"},
                 "maturity": {"type": "string", "enum": ["prototype", "internal", "production", "multi_tenant"],
                              "description": "覆盖档位判定；不传则自动推断"},
+                "format": {"type": "string", "enum": ["md", "json"],
+                           "description": "md 给人看，json 给程序读（含健康分与结构化 findings）"},
             },
             "required": ["path"],
         },
@@ -85,16 +87,23 @@ def _load(checks_dir: Path):
     return checks
 
 
-def _audit(path: str, maturity: str | None, checks_dir: Path) -> str:
+def _audit(path: str, maturity: str | None, checks_dir: Path, fmt: str = "md") -> str:
     root = Path(path).expanduser()
     if not root.exists():
         return f"路径不存在：{root}"
-    checks = _load(checks_dir)
-    profile, files = prof.build(root, rules.languages_covered(checks))
-    if maturity:
-        profile.maturity = maturity
-    result = detect.run_checks(profile, files, checks, _layers(checks_dir))
-    return report.to_markdown(result)
+    from . import config as config_mod, engine
+    cfg = config_mod.load(root)
+    outcome = engine.scan(root=root, checks_dir=checks_dir, config=cfg,
+                          data_dir=checks_dir.parent, docs=[], maturity=maturity, outdir=None)
+    if fmt == "json":
+        body = report.to_json(outcome.result, outcome.score)
+        return json.dumps({
+            "score": outcome.score,
+            "summary": body["summary"],
+            "profile": body["profile"],
+            "findings": body["findings"],
+        }, ensure_ascii=False, indent=1)
+    return report.to_markdown(outcome.result, outcome.score)
 
 
 def _verify(path: str, doc: str, checks_dir: Path) -> str:
@@ -147,7 +156,7 @@ def _explain(check_id: str, checks_dir: Path) -> str:
 
 def _call(name: str, args: dict, checks_dir: Path) -> str:
     if name == "audit_repo":
-        return _audit(args["path"], args.get("maturity"), checks_dir)
+        return _audit(args["path"], args.get("maturity"), checks_dir, args.get("format", "md"))
     if name == "verify_claims":
         return _verify(args["path"], args.get("doc", "README.md"), checks_dir)
     if name == "list_checks":

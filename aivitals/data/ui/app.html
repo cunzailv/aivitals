@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVitals · AI 项目体征平台</title>
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#fff; --line:#e4e7ec; --ink:#101828; --muted:#667085; --faint:#98a2b3;
+  --brand:#4f46e5; --brand-soft:#eef2ff; --ok:#12b76a; --warn:#f79009; --bad:#d92d20;
+  --sidebar:#0c1222; --sidebar-2:#141c30;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--brand);text-decoration:none}
+.app{display:flex;min-height:100vh}
+
+/* ---------- sidebar ---------- */
+.side{width:248px;flex:0 0 248px;background:var(--sidebar);color:#cbd5e1;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{padding:22px 20px 16px;display:flex;align-items:center;gap:10px}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#6366f1,#22d3ee);display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px}
+.brand b{color:#fff;font-size:16px;letter-spacing:.2px}
+.brand small{display:block;color:#7c8aa5;font-size:11px;margin-top:2px}
+.side h6{margin:16px 20px 8px;font-size:11px;letter-spacing:.12em;color:#6b7a93;text-transform:uppercase}
+.plist{padding:0 12px;overflow:auto;max-height:38vh}
+.pitem{padding:9px 10px;border-radius:9px;cursor:pointer;display:flex;gap:9px;align-items:center;margin-bottom:2px}
+.pitem:hover{background:#17203a}
+.pitem.on{background:var(--sidebar-2);box-shadow:inset 3px 0 0 #6366f1}
+.pitem .dot{width:7px;height:7px;border-radius:50%;background:#3f4d6b;flex:0 0 7px}
+.pitem.on .dot{background:#22d3ee}
+.pitem div{min-width:0}
+.pitem b{display:block;color:#e2e8f0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem span{display:block;color:#6b7a93;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.addbox{padding:10px 16px 0}
+.addbox input{width:100%;background:#111a2e;border:1px solid #24304a;border-radius:8px;padding:8px 10px;color:#e2e8f0;font-size:12px}
+.addbox input::placeholder{color:#55637d}
+.addbox button{margin-top:6px;width:100%;background:#1b2540;border:1px solid #2b3a5c;color:#cbd5e1;border-radius:8px;padding:7px;font-size:12px;cursor:pointer}
+.addbox button:hover{background:#223055}
+.sidefoot{margin-top:auto;padding:14px 20px;border-top:1px solid #1b2540;font-size:11px;color:#5d6b84;line-height:1.7}
+
+/* ---------- main ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{background:var(--panel);border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:5}
+.top .who{min-width:0}
+.top .who b{font-size:15px}
+.top .who span{display:block;color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+.spacer{flex:1}
+select.mat{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;font-size:12px;color:var(--muted)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 13px;font-size:13px;cursor:pointer}
+.btn:hover{background:#f9fafb}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:#4338ca}
+.btn.primary:disabled{opacity:.6;cursor:default}
+.tabs{display:flex;gap:4px;padding:10px 26px 0;background:var(--panel);border-bottom:1px solid var(--line)}
+.tab{border:0;background:transparent;padding:9px 13px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--ink);border-color:var(--brand);font-weight:600}
+.content{padding:22px 26px 60px;max-width:1180px;width:100%}
+.hide{display:none!important}
+
+/* ---------- cards ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:16px}
+.card h3{margin:0 0 14px;font-size:14px;letter-spacing:.2px}
+.grid2{display:grid;grid-template-columns:340px 1fr;gap:16px}
+@media(max-width:980px){.grid2{grid-template-columns:1fr}.side{display:none}}
+.hero{display:flex;gap:22px;align-items:center}
+.score{font-size:52px;font-weight:800;line-height:1;letter-spacing:-2px}
+.grade{display:inline-block;padding:3px 9px;border-radius:8px;font-size:12px;font-weight:700;margin-left:8px;vertical-align:middle}
+.g-A{background:#d1fadf;color:#027a48}.g-B{background:#dcfae6;color:#067647}
+.g-C{background:#fef0c7;color:#b54708}.g-D{background:#fee4e2;color:#b42318}.g-E{background:#fee4e2;color:#912018}
+.delta{font-size:12px;color:var(--muted);margin-top:6px}
+.delta b.up{color:var(--ok)}.delta b.down{color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.kpi{background:#f9fafb;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:20px;line-height:1.2}
+.kpi span{font-size:11px;color:var(--muted)}
+.dim{margin-bottom:12px}
+.dim .hd{display:flex;justify-content:space-between;font-size:12.5px;color:#344054}
+.dim .hd b{font-size:13px}
+.bar{height:7px;background:#eef0f3;border-radius:99px;margin:6px 0 3px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.dim .ft{font-size:11px;color:var(--faint)}
+.actions{list-style:none;margin:0;padding:0}
+.actions li{display:flex;gap:9px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed #eaecf0}
+.actions li:last-child{border:0;padding-bottom:0}
+.actions .t{font-size:13px;font-weight:600}
+.actions .m{font-size:12px;color:var(--muted);margin-top:3px}
+.pill{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;white-space:nowrap;margin-top:2px}
+.P0{background:#fee4e2;color:#b42318}.P1{background:#fef0c7;color:#b54708}
+.P2{background:#eaecf0;color:#475467}.P3{background:#f2f4f7;color:#667085}
+
+/* ---------- findings ---------- */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.toolbar input[type=search]{flex:1;min-width:200px;border:1px solid #d0d5dd;border-radius:9px;padding:8px 12px}
+.chip{border:1px solid #d0d5dd;background:#fff;border-radius:99px;padding:6px 12px;font-size:12px;cursor:pointer}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.finding{border:1px solid #eaecf0;border-radius:12px;padding:14px 16px;margin-bottom:10px;background:#fff}
+.finding:hover{border-color:#d0d5dd}
+.finding .hd{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted)}
+.finding h4{margin:7px 0 5px;font-size:14px}
+.finding p{margin:4px 0;font-size:12.5px;color:#475467}
+.evs{background:#f9fafb;border-radius:8px;padding:7px 9px;margin-top:7px}
+.ev{font-size:11.5px;display:flex;gap:8px;padding:1px 0;color:#344054}
+.ev code{color:#175cd3;white-space:nowrap}
+.fixline{font-size:12.5px;color:#475467;margin-top:6px}
+.empty{color:var(--faint);text-align:center;padding:40px 0;font-size:13px}
+
+/* ---------- rules ---------- */
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #eaecf0;font-size:12.5px;vertical-align:middle}
+th{color:var(--faint);font-weight:600;font-size:11px;letter-spacing:.04em}
+tr.off td{opacity:.45}
+.sw{position:relative;width:36px;height:20px;border-radius:99px;background:#d0d5dd;cursor:pointer;transition:.2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--brand)}.sw.on::after{left:18px}
+.sevsel{border:1px solid var(--line);border-radius:7px;padding:4px 6px;font-size:11.5px;background:#fff}
+.rid{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#667085}
+
+/* ---------- config ---------- */
+.code{width:100%;min-height:300px;border:1px solid var(--line);border-radius:10px;padding:12px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0f172a;color:#e2e8f0;resize:vertical}
+.hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
+.toast{position:fixed;right:22px;bottom:22px;background:#101828;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;opacity:0;transform:translateY(8px);transition:.25s;z-index:50;max-width:360px}
+.toast.on{opacity:1;transform:none}
+.recent{display:flex;flex-direction:column;gap:6px}
+.runrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:12px}
+.runrow b{font-size:14px}
+.runrow .grow{flex:1;color:var(--muted)}
+.spin{width:14px;height:14px;border:2px solid #d0d5dd;border-top-color:var(--brand);border-radius:50%;display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">AV</div><div><b>AIVitals</b><small>AI 项目体征平台</small></div></div>
+    <h6>项目</h6>
+    <div class="plist" id="plist"></div>
+    <div class="addbox">
+      <input id="newpath" placeholder="粘贴本地仓库路径…">
+      <button id="addbtn">添加项目</button>
+    </div>
+    <div class="sidefoot" id="sidefoot">本地运行 · 代码不出机器<br>配置存于项目 .aivitals/</div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div class="who"><b id="pname">未选择项目</b><span id="ppath"></span></div>
+      <div class="spacer"></div>
+      <select class="mat" id="maturity">
+        <option value="">自动判定档位</option>
+        <option value="prototype">prototype</option>
+        <option value="internal">internal</option>
+        <option value="production">production</option>
+        <option value="multi_tenant">multi_tenant</option>
+      </select>
+      <button class="btn primary" id="runbtn">运行体检</button>
+    </div>
+    <div class="tabs">
+      <button class="tab on" data-tab="overview">概览</button>
+      <button class="tab" data-tab="findings">全部结论</button>
+      <button class="tab" data-tab="rules">规则</button>
+      <button class="tab" data-tab="config">配置</button>
+      <button class="tab" data-tab="history">历史</button>
+    </div>
+
+    <div class="content">
+      <!-- 概览 -->
+      <section id="tab-overview">
+        <div class="card" id="herocard"><div class="empty">还没有体检结果。点右上角「运行体检」。</div></div>
+        <div class="grid2">
+          <div class="card"><h3>五个维度</h3><div id="dims"><div class="empty">—</div></div></div>
+          <div class="card"><h3>先修这几条</h3><ul class="actions" id="actions"><li class="empty">—</li></ul></div>
+        </div>
+        <div class="card"><h3>最近体检</h3><div class="recent" id="recent"><div class="empty">—</div></div></div>
+      </section>
+
+      <!-- 结论 -->
+      <section id="tab-findings" class="hide">
+        <div class="toolbar">
+          <input type="search" id="q" placeholder="搜索标题、规则号、文件…">
+          <button class="chip on" data-sev="all">全部</button>
+          <button class="chip" data-sev="P0">P0</button>
+          <button class="chip" data-sev="P1">P1</button>
+          <button class="chip" data-sev="P2">P2</button>
+          <button class="chip" data-sev="P3">P3</button>
+        </div>
+        <div id="findings"><div class="empty">还没有结果。</div></div>
+      </section>
+
+      <!-- 规则 -->
+      <section id="tab-rules" class="hide">
+        <div class="card">
+          <h3>规则库 <span id="rulecount" style="color:var(--faint);font-weight:400"></span></h3>
+          <div class="toolbar">
+            <input type="search" id="rq" placeholder="搜规则标题或编号…">
+            <select class="sevsel" id="rlayer"><option value="">全部层</option></select>
+          </div>
+          <table>
+            <thead><tr><th style="width:44px">启用</th><th style="width:130px">规则号</th><th>标题</th><th style="width:86px">级别</th><th style="width:110px">门槛</th></tr></thead>
+            <tbody id="rules"></tbody>
+          </table>
+          <div class="hint">关掉规则或改级别会立刻写入 <code>.aivitals/config.json</code> 并自动重跑一次，报告随即更新；重装、重建都不会覆盖这份配置。</div>
+        </div>
+      </section>
+
+      <!-- 配置 -->
+      <section id="tab-config" class="hide">
+        <div class="card">
+          <h3>项目配置</h3>
+          <div class="hint" id="cfgfile" style="margin:0 0 10px"></div>
+          <textarea class="code" id="cfgtext" spellcheck="false"></textarea>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button class="btn primary" id="cfgsave">保存并重跑</button>
+            <button class="btn" id="cfgreset">恢复磁盘上的版本</button>
+          </div>
+          <div class="hint">可改：<code>maturity</code> 档位覆盖、<code>ignore_rules</code> 停用规则、<code>severity</code> 改级别、<code>ignore_paths</code> 排除目录、<code>formats</code> 默认输出、<code>extra_checks</code> 项目自定义规则目录。</div>
+        </div>
+      </section>
+
+      <!-- 历史 -->
+      <section id="tab-history" class="hide">
+        <div class="card"><h3>健康分趋势</h3><div id="chart"><div class="empty">至少跑两次才有趋势。</div></div></div>
+        <div class="card"><h3>历次体检</h3><div class="recent" id="runs"><div class="empty">—</div></div></div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+var S = {projects:[], project:null, report:null, rules:[], runs:[], tab:'overview', sev:'all'};
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function api(path, opt){
+  return fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opt||{})).then(function(r){
+    return r.json().then(function(j){ if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; });
+  });
+}
+var toastTimer;
+function toast(msg){
+  var t=$('toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('on');},3200);
+}
+function fmtTime(s){ return s ? s.replace('T',' ').slice(0,16) : ''; }
+function gradeColor(g){ return {A:'#12b76a',B:'#12b76a',C:'#f79009',D:'#d92d20',E:'#912018'}[g]||'#667085'; }
+
+/* ---------------- state ---------------- */
+function loadState(){
+  return api('/api/state').then(function(j){
+    S.projects=j.projects||[];
+    if(!S.project){
+      var first=S.projects[0];
+      S.project=first?first.path:j.default;
+    }
+    renderProjects(j);
+    if(S.project) return selectProject(S.project, true);
+  });
+}
+
+function renderProjects(state){
+  var box=$('plist'); box.innerHTML='';
+  (S.projects||[]).forEach(function(p){
+    var d=document.createElement('div');
+    d.className='pitem'+(S.project===p.path?' on':'');
+    d.innerHTML='<span class="dot"></span><div><b>'+esc(p.name)+'</b><span>'+esc(p.path)+'</span></div>';
+    d.onclick=function(){ selectProject(p.path); };
+    box.appendChild(d);
+  });
+  if(state){
+    $('sidefoot').innerHTML='本地运行 · 代码不出机器<br>'+esc(state.home)+'<br>v'+esc(state.version)+' · '+state.rules+' 条规则';
+  }
+}
+
+function selectProject(path, boot){
+  S.project=path;
+  var p=(S.projects||[]).filter(function(x){return x.path===path;})[0]||{name:path.split('/').pop(),path:path};
+  $('pname').textContent=p.name;
+  $('ppath').textContent=path;
+  renderProjects();
+  return Promise.all([loadRules(), loadRuns(), loadConfig()]).then(function(){
+    return loadLatest(boot);
+  });
+}
+
+function loadLatest(boot){
+  return api('/api/runs?path='+encodeURIComponent(S.project)).then(function(j){
+    S.runs=j.runs||[];
+    renderRuns();
+    if(S.runs.length){
+      return api('/api/runs/'+S.runs[0].run_id).then(function(rep){
+        S.report=rep; renderReport();
+      });
+    }else{
+      S.report=null; renderReport();
+    }
+  });
+}
+
+function loadRules(){
+  return api('/api/rules?path='+encodeURIComponent(S.project)).then(function(j){
+    S.rules=j.rules||[]; renderRules();
+  });
+}
+function loadRuns(){
+  return api('/api/runs?path='+encodeURIComponent(S.project)).then(function(j){
+    S.runs=j.runs||[]; renderRuns(); renderChart();
+  });
+}
+function loadConfig(){
+  return api('/api/config?path='+encodeURIComponent(S.project)).then(function(j){
+    $('cfgfile').textContent='文件：'+(j.file||'')+(j.sources&&j.sources.length?('　生效来源：'+j.sources.join(' → ')):'（当前为默认配置）');
+    $('cfgtext').value=JSON.stringify(j.raw||{}, null, 2);
+  });
+}
+
+/* ---------------- scan ---------------- */
+function runScan(silent){
+  if(!S.project) return Promise.resolve();
+  var btn=$('runbtn'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> 体检中';
+  var body={path:S.project, maturity:$('maturity').value||null};
+  return api('/api/scan',{method:'POST',body:JSON.stringify(body)}).then(function(j){
+    S.report=j.run.report;
+    if(!silent) toast('体检完成 · 健康分 '+j.run.score);
+    return Promise.all([loadRuns(), loadRules()]);
+  }).then(renderReport).catch(function(e){
+    toast('体检失败：'+e.message);
+  }).finally(function(){
+    btn.disabled=false; btn.textContent='运行体检';
+  });
+}
+
+/* ---------------- render: report ---------------- */
+function renderReport(){
+  var rep=S.report;
+  if(!rep){
+    $('herocard').innerHTML='<div class="empty">还没有体检结果。点右上角「运行体检」。</div>';
+    $('dims').innerHTML='<div class="empty">—</div>';
+    $('actions').innerHTML='<li class="empty">—</li>';
+    $('findings').innerHTML='<div class="empty">还没有结果。</div>';
+    return;
+  }
+  var sc=rep.score||{}, sm=rep.summary||{}, meta=rep.meta||{};
+  var total=sc.total==null?'—':sc.total;
+  var diff=meta.diff;
+  var deltaHtml='';
+  if(diff && diff.delta!=null){
+    var up=diff.delta>=0;
+    deltaHtml='<div class="delta">较上次 <b class="'+(up?'up':'down')+'">'+(up?'+':'')+diff.delta+'</b> · 新增 '+diff.added.length+' · 修好 '+diff.fixed.length+'</div>';
+  }
+  $('herocard').innerHTML=
+    '<div class="hero"><div><div class="score" style="color:'+gradeColor(sc.grade)+'">'+total+
+    '<span class="grade g-'+esc(sc.grade)+'">'+esc(sc.grade)+'</span></div>'+deltaHtml+
+    '<div class="delta">'+esc(rep.profile.repo_type)+' · 档位 '+esc(rep.profile.maturity)+' · '+rep.profile.file_count+' 文件 / '+rep.profile.loc+' 行</div></div>'+
+    '<div style="flex:1"><div class="kpis">'+
+      '<div class="kpi"><b style="color:var(--bad)">'+(sm.p0||0)+'</b><span>P0 必须修</span></div>'+
+      '<div class="kpi"><b style="color:var(--warn)">'+(sm.p1||0)+'</b><span>P1 应尽快修</span></div>'+
+      '<div class="kpi"><b>'+Math.round((sm.coverage||0)*100)+'%</b><span>层覆盖 '+(sm.layers_checked||0)+'/17</span></div>'+
+      '<div class="kpi"><b>'+((meta.duration_ms||0)/1000).toFixed(1)+'s</b><span>本次耗时</span></div>'+
+    '</div></div></div>';
+
+  $('dims').innerHTML=(sc.dimensions||[]).map(function(d){
+    var v=d.score==null?0:d.score;
+    var color=v>=80?'var(--ok)':(v>=60?'var(--warn)':'var(--bad)');
+    return '<div class="dim"><div class="hd"><span>'+esc(d.name)+'</span><b>'+(d.measured?v:'未测')+'</b></div>'+
+      '<div class="bar"><i style="width:'+v+'%;background:'+color+'"></i></div>'+
+      '<div class="ft">'+d.layers_checked.length+'/'+d.layers.length+' 层已测 · P0 '+d.counts.P0+' · P1 '+d.counts.P1+'</div></div>';
+  }).join('') || '<div class="empty">—</div>';
+
+  $('actions').innerHTML=(sc.actions||[]).slice(0,6).map(function(a){
+    var ev=(a.evidence&&a.evidence[0])||{};
+    var where=ev.line?(' · '+esc(ev.file)+':'+ev.line):'';
+    return '<li><span class="pill '+esc(a.severity)+'">'+esc(a.severity)+'</span><div><div class="t">'+esc(a.title)+'</div>'+
+      '<div class="m">'+esc(a.check_id)+where+(a.fix?(' · '+esc(a.fix)):'')+'</div></div></li>';
+  }).join('') || '<li class="empty">没有需要立刻处理的问题。</li>';
+
+  renderFindings();
+}
+
+function renderFindings(){
+  var rep=S.report;
+  if(!rep){ $('findings').innerHTML='<div class="empty">还没有结果。</div>'; return; }
+  var q=($('q').value||'').toLowerCase();
+  var rows=(rep.findings||[]).filter(function(f){
+    if(S.sev!=='all'&&f.severity!==S.sev) return false;
+    if(!q) return true;
+    var ev=(f.evidence||[]).map(function(e){return e.file;}).join(' ');
+    return (f.title+' '+f.check_id+' '+f.fix+' '+ev).toLowerCase().indexOf(q)>=0;
+  });
+  $('findings').innerHTML=rows.length?rows.map(function(f){
+    var evs=(f.evidence||[]).slice(0,3).map(function(e){
+      return '<div class="ev"><code>'+esc(e.file)+':'+e.line+'</code><span>'+esc(e.snippet)+'</span></div>';
+    }).join('');
+    return '<div class="finding"><div class="hd"><span class="pill '+esc(f.severity)+'">'+esc(f.severity)+'</span>'+
+      '<span class="rid">'+esc(f.check_id)+'</span><span>L'+f.layer+'</span><span>置信度 '+esc(f.confidence)+'</span></div>'+
+      '<h4>'+esc(f.title)+'</h4>'+(f.impact?'<p>'+esc(f.impact)+'</p>':'')+
+      (evs?'<div class="evs">'+evs+'</div>':'')+(f.fix?'<div class="fixline">修法：'+esc(f.fix)+'</div>':'')+'</div>';
+  }).join(''):'<div class="empty">没有匹配的结论。</div>';
+}
+
+/* ---------------- render: rules ---------------- */
+function renderRules(){
+  var layers={}; S.rules.forEach(function(r){layers[r.layer]=1;});
+  var sel=$('rlayer');
+  if(sel.options.length<=1){
+    Object.keys(layers).sort(function(a,b){return a-b;}).forEach(function(l){
+      var o=document.createElement('option'); o.value=l; o.textContent='L'+l; sel.appendChild(o);
+    });
+  }
+  var q=($('rq').value||'').toLowerCase(), lf=sel.value;
+  var rows=S.rules.filter(function(r){
+    if(lf&&String(r.layer)!==lf) return false;
+    if(q&&(r.title+' '+r.id).toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+  $('rulecount').textContent='共 '+S.rules.length+' 条，当前显示 '+rows.length+' 条';
+  $('rules').innerHTML=rows.map(function(r){
+    var opts=['P0','P1','P2','P3'].map(function(s){
+      return '<option value="'+s+'"'+(s===r.severity?' selected':'')+'>'+s+'</option>';
+    }).join('');
+    return '<tr class="'+(r.enabled?'':'off')+'"><td><div class="sw '+(r.enabled?'on':'')+'" data-id="'+esc(r.id)+'" data-on="'+(r.enabled?1:0)+'"></div></td>'+
+      '<td class="rid">'+esc(r.id)+'</td><td title="'+esc(r.impact)+'">'+esc(r.title)+'</td>'+
+      '<td><select class="sevsel" data-sev-id="'+esc(r.id)+'">'+opts+'</select></td><td>'+esc(r.gate)+'</td></tr>';
+  }).join('');
+}
+
+/* ---------------- render: runs & chart ---------------- */
+function runRow(r){
+  var d=r.diff;
+  var delta=d&&d.delta!=null?('<b style="color:'+(d.delta>=0?'var(--ok)':'var(--bad)')+'">'+(d.delta>=0?'+':'')+d.delta+'</b>'):'';
+  return '<div class="runrow" data-run="'+esc(r.run_id)+'"><b>'+r.score+'</b><span class="grade g-'+esc(r.grade)+'">'+esc(r.grade)+'</span>'+
+    '<span class="grow">'+fmtTime(r.created_at)+' · P0 '+(r.summary.p0||0)+' · P1 '+(r.summary.p1||0)+'</span>'+delta+
+    '<a href="/api/runs/'+esc(r.run_id)+'/file/report.html" target="_blank">HTML</a>'+
+    '<a href="/api/runs/'+esc(r.run_id)+'/file/report.md" target="_blank">MD</a></div>';
+}
+
+/* 概览的「最近体检」和历史的「历次体检」共用同一份数据，
+   都从 S.runs 渲染；点一行就打开那次报告。 */
+function renderRuns(){
+  var all=S.runs||[];
+  var targets=[[$('runs'), all],[$('recent'), all.slice(0,4)]];
+  targets.forEach(function(pair){
+    var box=pair[0], rows=pair[1];
+    if(!box) return;
+    box.innerHTML=rows.length?rows.map(runRow).join(''):'<div class="empty">还没有体检记录。</div>';
+    box.querySelectorAll('[data-run]').forEach(function(el){
+      el.onclick=function(e){
+        if(e.target.tagName==='A') return;
+        api('/api/runs/'+el.dataset.run).then(function(rep){S.report=rep;renderReport();switchTab('overview');});
+      };
+    });
+  });
+}
+
+function renderChart(){
+  var pts=(S.runs||[]).slice().reverse();
+  var box=$('chart');
+  if(pts.length<2){ box.innerHTML='<div class="empty">至少跑两次才有趋势。</div>'; return; }
+  var W=760,H=180,pad=26;
+  var min=Math.min.apply(null,pts.map(function(p){return p.score;}),100);
+  var max=Math.max.apply(null,pts.map(function(p){return p.score;}),0);
+  var lo=Math.max(0,Math.min(min-8,90)), hi=Math.min(100,Math.max(max+5,60));
+  function x(i){return pad+i*(W-pad*2)/Math.max(1,pts.length-1);}
+  function y(v){return H-pad-(v-lo)/(hi-lo||1)*(H-pad*2);}
+  var line=pts.map(function(p,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y(p.score).toFixed(1);}).join(' ');
+  var dots=pts.map(function(p,i){
+    return '<circle cx="'+x(i)+'" cy="'+y(p.score)+'" r="3.5" fill="#4f46e5"><title>'+esc(p.at)+' · '+p.score+'</title></circle>';
+  }).join('');
+  var grid='';
+  [0,0.5,1].forEach(function(t){
+    var v=lo+(hi-lo)*t, yy=y(v);
+    grid+='<line x1="'+pad+'" y1="'+yy+'" x2="'+(W-pad)+'" y2="'+yy+'" stroke="#eaecf0"/>'+
+      '<text x="4" y="'+(yy+4)+'" font-size="10" fill="#98a2b3">'+Math.round(v)+'</text>';
+  });
+  box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+grid+
+    '<path d="'+line+'" fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round"/>'+dots+'</svg>';
+}
+
+/* ---------------- tabs / events ---------------- */
+function switchTab(name){
+  S.tab=name;
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.tab===name);});
+  ['overview','findings','rules','config','history'].forEach(function(n){
+    $('tab-'+n).classList.toggle('hide',n!==name);
+  });
+  if(name==='history') renderChart();
+}
+document.querySelectorAll('.tab').forEach(function(t){
+  t.onclick=function(){switchTab(t.dataset.tab);};
+});
+document.querySelectorAll('.chip').forEach(function(c){
+  c.onclick=function(){
+    document.querySelectorAll('.chip').forEach(function(x){x.classList.remove('on');});
+    c.classList.add('on'); S.sev=c.dataset.sev; renderFindings();
+  };
+});
+$('q').addEventListener('input',renderFindings);
+$('rq').addEventListener('input',renderRules);
+$('rlayer').addEventListener('change',renderRules);
+$('runbtn').onclick=function(){runScan(false);};
+
+$('addbtn').onclick=function(){
+  var p=$('newpath').value.trim();
+  if(!p) return;
+  api('/api/projects',{method:'POST',body:JSON.stringify({path:p})}).then(function(j){
+    toast('已添加 '+j.project.name); $('newpath').value='';
+    return api('/api/state').then(function(st){S.projects=st.projects;renderProjects(st);return selectProject(j.project.path);});
+  }).catch(function(e){toast('添加失败：'+e.message);});
+};
+
+/* 规则开关：保存 → 立即重跑 → 报告更新 */
+document.addEventListener('click',function(e){
+  var sw=e.target.closest('.sw');
+  if(sw){
+    var id=sw.dataset.id, next=sw.dataset.on!=='1';
+    sw.classList.toggle('on',next); sw.style.opacity=.6;
+    api('/api/rules/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({path:S.project,enabled:next})})
+      .then(function(){ toast((next?'已启用 ':'已停用 ')+id+'，正在重跑'); return runScan(true); })
+      .then(function(){ toast('已生效：'+(next?'启用':'停用')+' '+id); })
+      .catch(function(err){ toast('保存失败：'+err.message); })
+      .finally(function(){ sw.style.opacity=1; });
+  }
+});
+document.addEventListener('change',function(e){
+  var sel=e.target.closest('[data-sev-id]');
+  if(sel){
+    var id=sel.dataset.sevId, sev=sel.value;
+    api('/api/rules/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({path:S.project,severity:sev})})
+      .then(function(){ toast('级别已改为 '+sev+'，正在重跑'); return runScan(true); })
+      .then(function(){ toast('已生效：'+id+' → '+sev); })
+      .catch(function(err){ toast('保存失败：'+err.message); });
+  }
+});
+
+$('cfgsave').onclick=function(){
+  var txt=$('cfgtext').value, cfg;
+  try{ cfg=JSON.parse(txt); }catch(err){ toast('JSON 格式错误：'+err.message); return; }
+  api('/api/config',{method:'PUT',body:JSON.stringify({path:S.project,config:cfg})}).then(function(j){
+    $('cfgtext').value=JSON.stringify(j.raw||{},null,2);
+    $('cfgfile').textContent='文件：'+j.file+'（已保存）';
+    toast('配置已保存，正在重跑');
+    return runScan(true);
+  }).then(function(){ toast('配置已生效'); }).catch(function(e){toast('保存失败：'+e.message);});
+};
+$('cfgreset').onclick=function(){ loadConfig().then(function(){toast('已恢复磁盘上的版本');}); };
+
+loadState().catch(function(e){ toast('加载失败：'+e.message); });
+</script>
+</body>
+</html>

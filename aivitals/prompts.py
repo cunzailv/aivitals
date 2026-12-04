@@ -93,7 +93,7 @@ TEMPLATES = {
 }
 
 
-def render(kind: str = "audit", lang: str = "zh", version: str = "0.2.1") -> str:
+def render(kind: str = "audit", lang: str = "zh", version: str = "1.0.0") -> str:
     key = (kind, lang)
     if key not in TEMPLATES:
         # 缺失语种时回落到中文同场景

@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L08-P1-007
   layer: 8
@@ -34,3 +34,44 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L08-P0-040
+  layer: 8
+  group: A
+  title: 记忆写入不过滤敏感信息
+  severity: P0
+  kind: defect
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: save_memory|add_memory|memory\.add|store_memory|mem0\.add|remember\(
+    - type: none
+      globs: *id001
+      pattern: pii|redact|sanitize|sensitive|mask|filter|consent
+  fix: 写入前做 PII 识别与脱敏；用户可查看、可删除，敏感字段默认不落库。
+  impact: 手机号、身份证、住址被永久记住，还会被下一次对话检索出来。
+  derived_from: L8/pits/1
+- id: L08-P2-041
+  layer: 8
+  group: B
+  title: 记忆没有删除与过期
+  severity: P2
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: save_memory|add_memory|memory\.add|store_memory|mem0\.add
+    - type: none
+      globs: *id001
+      pattern: delete_memory|forget|purge|ttl|expire|remove_memory|clear_memory
+  fix: 提供按用户/按条删除与 TTL；过期策略写进数据层，不靠调用方自觉。
+  impact: 用户要求「忘掉我」时没有接口，合规上也过不去。
+  derived_from: L8/pits/2

@@ -1,17 +1,18 @@
 {
- "schema_version": "0.1",
+ "schema_version": "1.0",
  "tool": {
   "name": "aivitals",
-  "version": "0.1.0"
+  "version": "1.0.0"
  },
- "generated_at": "2026-11-27T21:58:01+08:00",
+ "generated_at": "2026-12-04T17:31:41+08:00",
  "disclaimer": "架构体征不等于安全审计，不能替代渗透测试；claim 结论仅表示未找到证据或与实现矛盾。",
  "summary": {
-  "p0": 7,
-  "p1": 6,
-  "p2": 0,
+  "p0": 8,
+  "p1": 11,
+  "p2": 2,
   "p3": 1,
   "baseline_suppressed": 0,
+  "inline_ignored": 0,
   "layers_checked": 17,
   "layers_total": 17,
   "coverage": 1.0,
@@ -22,8 +23,244 @@
   "overall": "critical_gaps",
   "exit_level": 2
  },
+ "score": {
+  "total": 47.3,
+  "grade": "E",
+  "dimensions": [
+   {
+    "key": "architecture",
+    "name": "架构完整性",
+    "weight": 0.24,
+    "score": 41.0,
+    "measured": true,
+    "layers": [
+     1,
+     2,
+     5,
+     6
+    ],
+    "layers_checked": [
+     1,
+     2,
+     5,
+     6
+    ],
+    "counts": {
+     "P0": 2,
+     "P1": 2,
+     "P2": 0,
+     "P3": 1
+    },
+    "penalty": 59.0
+   },
+   {
+    "key": "knowledge",
+    "name": "知识与工具",
+    "weight": 0.2,
+    "score": 0.0,
+    "measured": true,
+    "layers": [
+     7,
+     8,
+     9,
+     10
+    ],
+    "layers_checked": [
+     7,
+     8,
+     9,
+     10
+    ],
+    "counts": {
+     "P0": 4,
+     "P1": 3,
+     "P2": 1,
+     "P3": 0
+    },
+    "penalty": 110.0
+   },
+   {
+    "key": "safety",
+    "name": "安全与隔离",
+    "weight": 0.22,
+    "score": 51.0,
+    "measured": true,
+    "layers": [
+     3,
+     14,
+     15
+    ],
+    "layers_checked": [
+     3,
+     14,
+     15
+    ],
+    "counts": {
+     "P0": 2,
+     "P1": 1,
+     "P2": 0,
+     "P3": 0
+    },
+    "penalty": 49.0
+   },
+   {
+    "key": "reliability",
+    "name": "可靠与可观测",
+    "weight": 0.2,
+    "score": 75.7,
+    "measured": true,
+    "layers": [
+     4,
+     11,
+     12,
+     13
+    ],
+    "layers_checked": [
+     4,
+     11,
+     12,
+     13
+    ],
+    "counts": {
+     "P0": 0,
+     "P1": 3,
+     "P2": 0,
+     "P3": 0
+    },
+    "penalty": 24.3
+   },
+   {
+    "key": "delivery",
+    "name": "交付与成本",
+    "weight": 0.14,
+    "score": 79.0,
+    "measured": true,
+    "layers": [
+     16,
+     17
+    ],
+    "layers_checked": [
+     16,
+     17
+    ],
+    "counts": {
+     "P0": 0,
+     "P1": 2,
+     "P2": 1,
+     "P3": 0
+    },
+    "penalty": 21.0
+   }
+  ],
+  "weakest": [
+   "knowledge",
+   "architecture"
+  ],
+  "coverage": 1.0,
+  "actions": [
+   {
+    "check_id": "L02-P0-001",
+    "title": "同步接口里跑长任务",
+    "severity": "P0",
+    "layer": 2,
+    "fix": "超过 30 秒的链路一律异步化：入队 → 立刻返回 task_id → 前端订阅进度。",
+    "impact": "网关先超时，用户以为卡死，后台还在烧 token。",
+    "evidence": [
+     {
+      "file": "app.py",
+      "line": 16
+     }
+    ]
+   },
+   {
+    "check_id": "L03-P0-002",
+    "title": "全平台共用一个模型 key",
+    "severity": "P0",
+    "layer": 3,
+    "fix": "key 按租户或按用途拆分，最小权限 + 定期轮换，泄露只影响一个租户。",
+    "impact": "泄露一次等于全损，且无法定位是谁烧的。",
+    "evidence": [
+     {
+      "file": "app.py",
+      "line": 9
+     }
+    ]
+   },
+   {
+    "check_id": "L05-P0-004",
+    "title": "状态放进程内存",
+    "severity": "P0",
+    "layer": 5,
+    "fix": "任务状态落到外部存储（redis / pg / checkpoint），进程可重启、可迁移。",
+    "impact": "一次发布或 OOM，跑到一半的任务全部消失。",
+    "evidence": [
+     {
+      "file": "app.py",
+      "line": 8
+     }
+    ]
+   },
+   {
+    "check_id": "L07-P0-006",
+    "title": "检索没有权限过滤",
+    "severity": "P0",
+    "layer": 7,
+    "fix": "检索前强制加租户/ACL 过滤，写在数据访问层，不靠每个调用点自觉。",
+    "impact": "A 租户的文档被 B 租户检索到，一次就够上新闻。",
+    "evidence": [
+     {
+      "file": "rag.py",
+      "line": 2
+     }
+    ]
+   },
+   {
+    "check_id": "L08-P0-040",
+    "title": "记忆写入不过滤敏感信息",
+    "severity": "P0",
+    "layer": 8,
+    "fix": "写入前做 PII 识别与脱敏；用户可查看、可删除，敏感字段默认不落库。",
+    "impact": "手机号、身份证、住址被永久记住，还会被下一次对话检索出来。",
+    "evidence": [
+     {
+      "file": "memory.py",
+      "line": 1
+     }
+    ]
+   },
+   {
+    "check_id": "L09-P0-008",
+    "title": "造一个万能工具",
+    "severity": "P0",
+    "layer": 9,
+    "fix": "工具按动作拆细，参数白名单 + 审批 + 沙箱；不要给 Agent 一个能碰全系统的入口。",
+    "impact": "shell + SQL + 发邮件打包给 Agent，等于给它 root。",
+    "evidence": [
+     {
+      "file": "tools.py",
+      "line": 1
+     }
+    ]
+   },
+   {
+    "check_id": "L10-P0-009",
+    "title": "在应用容器跑生成代码",
+    "severity": "P0",
+    "layer": 10,
+    "fix": "生成代码进独立沙箱（microVM / gVisor / 一次性容器），不与应用共享内核。",
+    "impact": "共享内核，一次逃逸就是主机沦陷。",
+    "evidence": [
+     {
+      "file": "app.py",
+      "line": 23
+     }
+    ]
+   }
+  ],
+  "method": "P0 -20 / P1 -9 / P2 -3 / P3 -1，按置信度折算；维度 100 分起扣，加权汇总。"
+ },
  "profile": {
-  "root": "fixtures/bad-sync-long-task",
+  "root": "/Users/pc/Desktop/ai-test/aivitals/fixtures/bad-sync-long-task",
   "repo_type": "ai_native_app",
   "maturity": "production",
   "languages": {
@@ -61,8 +298,8 @@
   {
    "layer": 2,
    "name": "接入与交付层",
-   "status": "weak",
-   "findings": 1
+   "status": "missing",
+   "findings": 2
   },
   {
    "layer": 3,
@@ -74,7 +311,7 @@
    "layer": 4,
    "name": "模型接入与网关层",
    "status": "partial",
-   "findings": 1
+   "findings": 2
   },
   {
    "layer": 5,
@@ -92,13 +329,13 @@
    "layer": 7,
    "name": "知识与检索层",
    "status": "weak",
-   "findings": 1
+   "findings": 3
   },
   {
    "layer": 8,
    "name": "记忆层",
-   "status": "partial",
-   "findings": 1
+   "status": "weak",
+   "findings": 2
   },
   {
    "layer": 9,
@@ -110,7 +347,7 @@
    "layer": 10,
    "name": "执行与沙箱层",
    "status": "weak",
-   "findings": 1
+   "findings": 2
   },
   {
    "layer": 11,
@@ -145,8 +382,8 @@
   {
    "layer": 16,
    "name": "基础设施与推理层",
-   "status": "present",
-   "findings": 0
+   "status": "partial",
+   "findings": 2
   },
   {
    "layer": 17,
@@ -238,6 +475,25 @@
    "derived_from": "L7/pits/1"
   },
   {
+   "check_id": "L08-P0-040",
+   "layer": 8,
+   "group": "A",
+   "title": "记忆写入不过滤敏感信息",
+   "severity": "P0",
+   "kind": "defect",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "memory.py",
+     "line": 1,
+     "snippet": "def remember(store, docs):"
+    }
+   ],
+   "impact": "手机号、身份证、住址被永久记住，还会被下一次对话检索出来。",
+   "fix": "写入前做 PII 识别与脱敏；用户可查看、可删除，敏感字段默认不落库。",
+   "derived_from": "L8/pits/1"
+  },
+  {
    "check_id": "L09-P0-008",
    "layer": 9,
    "group": "B",
@@ -293,6 +549,30 @@
    "impact": "system prompt 写「不要做 X」，实际没有任何机制拦住 X。",
    "fix": "权限写在代码里：工具白名单、参数校验、危险动作人审；prompt 只能表达意图，不能当门禁。",
    "derived_from": "L14/pits/1"
+  },
+  {
+   "check_id": "L02-P1-026",
+   "layer": 2,
+   "group": "A",
+   "title": "对外接口没有限流",
+   "severity": "P1",
+   "kind": "missing_capability",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "app.py",
+     "line": 13,
+     "snippet": "@app.post(\"/run\")"
+    },
+    {
+     "file": "app.py",
+     "line": 20,
+     "snippet": "@app.post(\"/exec\")"
+    }
+   ],
+   "impact": "一个脚本就能把模型额度刷光，账单比宕机更贵。",
+   "fix": "在网关或中间件按 key（用户/IP/租户）限流，写清每秒与每日两档。",
+   "derived_from": "L2/pits/3"
   },
   {
    "check_id": "L03-P1-014",
@@ -358,6 +638,35 @@
    "derived_from": "L4/pits/1"
   },
   {
+   "check_id": "L04-P1-030",
+   "layer": 4,
+   "group": "A",
+   "title": "单一模型供应商，没有兜底",
+   "severity": "P1",
+   "kind": "risky_default",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "llm_extra.py",
+     "line": 1,
+     "snippet": "from openai import OpenAI"
+    },
+    {
+     "file": "llm_extra.py",
+     "line": 2,
+     "snippet": "from anthropic import Anthropic"
+    },
+    {
+     "file": "llm_extra.py",
+     "line": 3,
+     "snippet": "c1 = OpenAI()"
+    }
+   ],
+   "impact": "供应商一次 429 或区域故障，整个产品不可用。",
+   "fix": "至少接两家，或在网关层配置主备与按错误码切换；兜底模型也要过同一套评测。",
+   "derived_from": "L4/pits/1"
+  },
+  {
    "check_id": "L06-P1-005",
    "layer": 6,
    "group": "B",
@@ -375,6 +684,25 @@
    "impact": "工具 schema 全注入、文档全塞进 prompt，模型选错还被怪「不行」。",
    "fix": "上下文按额度分配：system / 记忆 / 检索 / 工具 schema 各有预算，超了就压缩或拆子 Agent。",
    "derived_from": "L6/pits/1"
+  },
+  {
+   "check_id": "L07-P1-038",
+   "layer": 7,
+   "group": "B",
+   "title": "重复灌库没有去重",
+   "severity": "P1",
+   "kind": "defect",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "memory.py",
+     "line": 2,
+     "snippet": "store.add_documents(docs)"
+    }
+   ],
+   "impact": "同一份文档进库十次，检索结果全是重复片段。",
+   "fix": "用稳定 doc_id + upsert，或先按内容哈希删除旧版本；灌库脚本要可重复执行。",
+   "derived_from": "L7/pits/3"
   },
   {
    "check_id": "L08-P1-007",
@@ -396,6 +724,30 @@
    "derived_from": "L8/pits/1"
   },
   {
+   "check_id": "L10-P1-045",
+   "layer": 10,
+   "group": "B",
+   "title": "代码执行没有超时与资源限制",
+   "severity": "P1",
+   "kind": "risky_default",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "tools.py",
+     "line": 3,
+     "snippet": "return subprocess.run(cmd, shell=True, capture_output=True)"
+    },
+    {
+     "file": "app.py",
+     "line": 23,
+     "snippet": "return {\"out\": exec(payload[\"code\"])}"
+    }
+   ],
+   "impact": "一段死循环就把宿主拖死，还是以你的权限在跑。",
+   "fix": "放到独立进程/容器，设置 CPU、内存、时间与网络限制，超时强杀。",
+   "derived_from": "L10/pits/2"
+  },
+  {
    "check_id": "L12-P1-010",
    "layer": 12,
    "group": "C",
@@ -413,6 +765,30 @@
    "impact": "「感觉还行」是唯一验收标准，换个模型后全线退化却没人知道。",
    "fix": "先攒 20-50 条真实任务做回归集，接进 CI；每次改 prompt/模型都跑一遍。",
    "derived_from": "L12/pits/1"
+  },
+  {
+   "check_id": "L16-P1-054",
+   "layer": 16,
+   "group": "A",
+   "title": "没有健康检查端点",
+   "severity": "P1",
+   "kind": "missing_capability",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "app.py",
+     "line": 13,
+     "snippet": "@app.post(\"/run\")"
+    },
+    {
+     "file": "app.py",
+     "line": 20,
+     "snippet": "@app.post(\"/exec\")"
+    }
+   ],
+   "impact": "容器编排不知道实例是否可用，坏实例继续接流量。",
+   "fix": "提供 /healthz（进程活着）与 /readyz（依赖就绪）两个端点，接入探针。",
+   "derived_from": "L16/pits/1"
   },
   {
    "check_id": "L17-P1-012",
@@ -444,6 +820,44 @@
    "derived_from": "L17/pits/1"
   },
   {
+   "check_id": "L07-P2-039",
+   "layer": 7,
+   "group": "C",
+   "title": "检索没有 rerank",
+   "severity": "P2",
+   "kind": "tradeoff",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "rag.py",
+     "line": 2,
+     "snippet": "return vectorstore.similarity_search(query_embedding, k=5)"
+    }
+   ],
+   "impact": "向量相似不等于真的相关，答案质量卡在这一步。",
+   "fix": "先召回 30–50 条，再用 rerank 取前 5；成本远低于把窗口塞满。",
+   "derived_from": "L7/pits/4"
+  },
+  {
+   "check_id": "L16-P2-056",
+   "layer": 16,
+   "group": "B",
+   "title": "容器以 root 运行",
+   "severity": "P2",
+   "kind": "risky_default",
+   "confidence": "high",
+   "evidence": [
+    {
+     "file": "Dockerfile",
+     "line": 1,
+     "snippet": "FROM python:3.12-slim"
+    }
+   ],
+   "impact": "容器内逃逸后直接拿到宿主的高权限。",
+   "fix": "创建非 root 用户并 USER 切换；只给它需要的最小权限。",
+   "derived_from": "L16/pits/3"
+  },
+  {
    "check_id": "L01-P3-013",
    "layer": 1,
    "group": "A",
@@ -468,5 +882,6 @@
    "derived_from": "L1/pits/2"
   }
  ],
+ "suppressed": [],
  "skipped": []
 }

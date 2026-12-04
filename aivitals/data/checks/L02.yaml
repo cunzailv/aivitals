@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L02-P0-001
   layer: 2
@@ -94,3 +94,77 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L02-P1-025
+  layer: 2
+  group: A
+  title: 模型调用没有超时
+  severity: P1
+  kind: defect
+  maturity_gate: production
+  detect:
+    scope: file
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: (chat\.completions\.create|responses\.create|messages\.create|generate_content|generateContent|\.invoke\(|ollama\.chat|chat\.completions\.stream)
+    - type: none
+      globs: *id001
+      pattern: timeout|timeoutMs|AbortSignal|request_timeout|httpx\.Timeout
+  fix: 每个模型调用显式设置超时：连接 5s、读取 60s，再在上层加一个总超时；流式要能中断。
+  impact: 模型端一抖动，请求线程就挂在那里，直到网关先超时，用户看到 504。
+  derived_from: L2/pits/2
+- id: L02-P1-026
+  layer: 2
+  group: A
+  title: 对外接口没有限流
+  severity: P1
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: '@app\.(get|post|put|delete)|@router\.(get|post)|app\.(get|post)\(|@RestController|@PostMapping|func \w+\(w http\.ResponseWriter'
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: rate_limit|rateLimit|RateLimiter|slowapi|throttle|limiter\.|ratelimit|token_bucket
+  fix: 在网关或中间件按 key（用户/IP/租户）限流，写清每秒与每日两档。
+  impact: 一个脚本就能把模型额度刷光，账单比宕机更贵。
+  derived_from: L2/pits/3
+- id: L02-P2-027
+  layer: 2
+  group: B
+  title: 流式输出没有中断处理
+  severity: P2
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: stream\s*=\s*True|stream:\s*true|text/event-stream|EventSourceResponse|StreamingResponse|ReadableStream
+    - type: none
+      globs: *id001
+      pattern: abort|cancel|is_disconnected|AbortController|ctx\.Done\(\)|client_disconnected|finally:\s*\n?\s*(close|aclose)
+  fix: 监听连接断开并取消上游生成；finally 里关闭流与计费。
+  impact: 用户关掉页面，后台还在按 token 生成，白烧钱。
+  derived_from: L2/pits/4

@@ -23,8 +23,8 @@ aivitals prompt --for audit --copy     # 顺带复制到剪贴板（macOS）
 第 1 步：确认可用
     aivitals --version
 若没有，安装（国内网络用第二条）：
-    pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-0.2.1-py3-none-any.whl"
-    pip install "https://gh-proxy.com/https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-0.2.1-py3-none-any.whl"
+    pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-1.0.0-py3-none-any.whl"
+    pip install "https://gh-proxy.com/https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-1.0.0-py3-none-any.whl"
 
 第 2 步：扫描，并把 README 的宣称一起对正
     aivitals scan . --doc README.md --format md,json --out .aivitals-report
@@ -42,7 +42,7 @@ aivitals prompt --for audit --copy     # 顺带复制到剪贴板（macOS）
 - 配了 MCP（aivitals mcp）时优先调 audit_repo 工具
 ```
 
-> 上面是 0.2.1 的真实链接；升级版本后跑 `aivitals prompt --for audit` 取当前版本的准确 URL。
+> 链接里的版本号由 `aivitals prompt` 按当前版本动态生成；手工粘贴时以 `aivitals --version` 为准。
 
 ---
 
@@ -101,7 +101,7 @@ aivitals prompt --for audit --copy     # 顺带复制到剪贴板（macOS）
 ```text
 You are my AI-project architecture auditor. Use AIVitals — every conclusion must come from its report.
 
-1) `aivitals --version`; if missing: pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-0.2.1-py3-none-any.whl"
+1) `aivitals --version`; if missing: pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-1.0.0-py3-none-any.whl"
 2) `aivitals scan . --doc README.md --format md,json --out .aivitals-report`
 3) Read `.aivitals-report/report.md`, answer with:
    - Verdict: overall, P0/P1 counts, most urgent fix

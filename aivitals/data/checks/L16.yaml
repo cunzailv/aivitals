@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L16-P1-018
   layer: 16
@@ -16,7 +16,7 @@ checks:
       - '**/*.js'
       - '**/*.tsx'
       - '**/*.jsx'
-      pattern: FastAPI\(|Flask\(|agent|chain
+      pattern: FastAPI\(|Flask\(|uvicorn\.run|langserve|streamlit|gradio|app\.run\(
       max_hits: 1
     - type: file_absent
       globs:
@@ -33,3 +33,73 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L16-P1-054
+  layer: 16
+  group: A
+  title: 没有健康检查端点
+  severity: P1
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: '@app\.(get|post)|@router\.|app\.listen|@RestController|func \w+\(w http\.ResponseWriter|http\.HandleFunc'
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      - '**/*.yaml'
+      - '**/*.yml'
+      pattern: healthz|/health|health_check|readiness|liveness|actuator/health
+  fix: 提供 /healthz（进程活着）与 /readyz（依赖就绪）两个端点，接入探针。
+  impact: 容器编排不知道实例是否可用，坏实例继续接流量。
+  derived_from: L16/pits/1
+- id: L16-P2-055
+  layer: 16
+  group: B
+  title: 基础镜像没有固定版本
+  severity: P2
+  kind: risky_default
+  maturity_gate: internal
+  detect:
+    type: regex_any
+    globs: &id001
+    - Dockerfile*
+    - '**/Dockerfile'
+    pattern: ^FROM\s+[a-zA-Z0-9._/-]+(\s+AS\s+\w+)?$|^FROM\s+\S+:latest
+    max_hits: 3
+  fix: 固定到具体 tag 或 digest，例如 python:3.12.7-slim@sha256:…。
+  impact: 今天能构建，明天上游更新就构建失败，且无法复现。
+  derived_from: L16/pits/2
+- id: L16-P2-056
+  layer: 16
+  group: B
+  title: 容器以 root 运行
+  severity: P2
+  kind: risky_default
+  maturity_gate: internal
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: ^FROM\s
+      max_hits: 1
+    - type: none
+      globs: *id001
+      pattern: ^USER\s+(?!root)
+  fix: 创建非 root 用户并 USER 切换；只给它需要的最小权限。
+  impact: 容器内逃逸后直接拿到宿主的高权限。
+  derived_from: L16/pits/3

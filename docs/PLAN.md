@@ -327,6 +327,7 @@ aivitals/
 | 1 | 同步接口跑长任务 | L2 | 路由 handler 内直接 await Agent，无 `task_id`/队列 |
 | 2 | 状态放进程内存 | L5 | 全局 dict / in-memory session，无 redis/db/checkpoint |
 | 3 | 业务直连厂商 SDK | L4 | 多处 `openai(...)`/`anthropic(...)`，无 gateway 抽象 |
+<!-- aivitals: ignore L14-P0-011 -->
 | 4 | 把 prompt 当权限 | L14 | prompt 含"不要执行 X"，但无工具白名单/参数校验 |
 | 5 | 在应用容器跑生成代码 | L10 | `exec`/`eval`/`subprocess` 接用户输入，无沙箱 |
 | 6 | 造一个万能工具 | L9 | 单一 shell/SQL 工具直接交给 Agent |

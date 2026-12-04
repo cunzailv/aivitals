@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L05-P0-004
   layer: 5
@@ -85,3 +85,80 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L05-P0-033
+  layer: 5
+  group: A
+  title: Agent 循环没有轮次上限
+  severity: P0
+  kind: defect
+  maturity_gate: internal
+  detect:
+    scope: file
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: while\s+True|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)|loop\s*\{
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: tool_call|toolCall|function_call|tool_use|execute_tool|run_tool|call_tool
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      pattern: max_iterations|max_steps|max_turns|step_limit|iteration_limit|maxTurns|recursion_limit
+  fix: 给循环一个硬上限（如 12 轮）并在触顶时降级返回；上限写进配置，不要写在业务里。
+  impact: 模型一旦陷入工具调用死循环，进程 CPU 和 token 一起烧穿。
+  derived_from: L5/pits/1
+- id: L05-P1-034
+  layer: 5
+  group: B
+  title: 入队任务没有重试与死信
+  severity: P1
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      - '**/*.php'
+      pattern: apply_async|delay\(|enqueue|celery|bullmq|sqs\.send|publish\(
+    - type: none
+      globs:
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.go'
+      - '**/*.java'
+      - '**/*.php'
+      pattern: retry|max_retries|dead_letter|dlq|on_failure|backoff|failed_jobs
+  fix: 为每个任务配置重试策略与死信队列，失败可重放；重试要幂等。
+  impact: 一次下游抖动，任务静默消失，用户等一个永远不来的结果。
+  derived_from: L5/pits/2

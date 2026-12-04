@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L11-P2-015
   layer: 11
@@ -34,3 +34,26 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L11-P2-046
+  layer: 11
+  group: A
+  title: 多 Agent 交接没有上限
+  severity: P2
+  kind: risky_default
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: (handoff|hand_off)\s*\(|(transfer_to|delegate_to)\w*\s*\(|AgentExecutor\(|create_react_agent\(|Swarm\(
+    - type: none
+      globs: *id001
+      pattern: max_handoffs|max_turns|max_iterations|round_limit|max_depth|recursion_limit
+  fix: 限制交接次数与总轮次，并给每次交接打 trace，出问题能回放。
+  impact: 两个 Agent 互相转派，用户等到超时也拿不到结果。
+  derived_from: L11/pits/1

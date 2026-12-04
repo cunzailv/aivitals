@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L13-P1-016
   layer: 13
@@ -35,3 +35,49 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L13-P1-048
+  layer: 13
+  group: B
+  title: 没有模型耗时与 Token 指标
+  severity: P1
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: chat\.completions\.create|messages\.create|generate_content|generateContent|\.invoke\(
+    - type: none
+      globs: *id001
+      pattern: histogram|prometheus|statsd|opentelemetry|metrics\.|latency_ms|duration_ms|token_usage|prompt_tokens
+  fix: 记录每次调用的模型、耗时、输入/输出 token 与错误码，按接口与租户聚合。
+  impact: 变慢、变贵、错误率上升，全靠用户投诉才发现。
+  derived_from: L13/pits/2
+- id: L13-P1-049
+  layer: 13
+  group: C
+  title: 异常被静默吞掉
+  severity: P1
+  kind: defect
+  maturity_gate: internal
+  detect:
+    type: regex_count
+    globs:
+    - '**/*.py'
+    - '**/*.ts'
+    - '**/*.tsx'
+    - '**/*.js'
+    - '**/*.jsx'
+    - '**/*.go'
+    - '**/*.java'
+    pattern: except[^:\n]*:\s*(pass|\.\.\.)|catch\s*\([^)]*\)\s*\{\s*\}|catch\s*\{\s*\}
+    min: 2
+    max_hits: 3
+  fix: 至少记录异常类型与上下文；确实可忽略的写清原因，不要留空 pass。
+  impact: 线上出问题日志一片安静，只能靠猜。
+  derived_from: L13/pits/3

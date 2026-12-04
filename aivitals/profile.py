@@ -33,6 +33,11 @@ WEB_PKGS = [
     "fastapi", "flask", "django", "starlette", "uvicorn", "tornado",
     "next", "nuxt", "express", "koa", "nest", "hono", "trpc",
 ]
+AI_SEMANTIC = [
+    "system_prompt", "prompt", "completion", "embedding", "vectorstore", "vector_store",
+    "similarity_search", "retrieval", "rerank", "tool_calls", "tool_use", "llm",
+    "chat.completions", "context_window", "token_usage", "agent",
+]
 MAX_FILES = 5000
 MAX_BYTES = 512 * 1024
 
@@ -118,6 +123,11 @@ def _ai_signals(deps: list[str], files: list[FileInfo]) -> list[str]:
         token = pkg.replace("-", "_")
         if re.search(rf"\b(import|from|require|import\()\s*[^\n]*{re.escape(token)}", joined, re.I):
             hits.add(pkg)
+    # 只靠 SDK 会把「用 HTTP 直连模型」的项目判成非 AI，从而跳过所有 AI 规则。
+    # 补一层语义证据：至少 4 个不同的 AI 领域词同时出现才算。
+    semantic = {t for t in AI_SEMANTIC if re.search(rf"\b{re.escape(t)}\b", joined, re.I)}
+    if len(semantic) >= 4 and not hits:
+        hits.update(f"semantic:{t}" for t in sorted(semantic)[:6])
     return sorted(hits)
 
 
@@ -125,6 +135,7 @@ def _maturity(files: list[FileInfo], deps: list[str], text_all: str) -> str:
     has_docker = any(f.rel.startswith("Dockerfile") or f.rel.endswith("docker-compose.yml") or f.rel.endswith("docker-compose.yaml") for f in files)
     has_ci = any(".github/workflows/" in f.rel or f.rel.endswith(".gitlab-ci.yml") for f in files)
     has_tests = any(re.search(r"(^|/)(tests?|__tests__|spec)/", f.rel) or f.rel.endswith(("_test.py", ".test.ts", ".spec.ts", "_test.go", "Test.java", "Tests.java")) for f in files)
+    # aivitals: ignore L15-P3-017 —— 同上：这里只是在统计多租户信号
     tenant_hits = len(re.findall(r"tenant_id|tenantId|tenant_id\b", text_all))
     multi = tenant_hits >= 3
     if multi:
@@ -163,6 +174,7 @@ def build(root: Path, covered: set[str] | None = None) -> tuple[Profile, list[Fi
                 entrypoints.append(f"{f.rel}:{main}")
     deployment = [f.rel for f in files if f.rel.startswith("Dockerfile") or "docker-compose" in f.rel or f.rel.endswith(".gitlab-ci.yml")]
 
+    # aivitals: ignore L02-P1-026 —— 这行是检测器自己的框架识别正则，不是对外接口
     web = any(d in WEB_PKGS or any(w in d for w in WEB_PKGS) for d in deps) or bool(
         re.search(r"(from\s+fastapi|import\s+fastapi|FastAPI\(|from\s+flask|Flask\(|@app\.(get|post)|express\(|NextRequest|http\.ResponseWriter|@RestController|@RequestMapping|@PostMapping)", text_all)
     )

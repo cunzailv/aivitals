@@ -8,7 +8,7 @@ description: 用 AIVitals 给 AI 项目做架构体检：17 层缺层、易出 b
 ## 前置
 
 ```bash
-aivitals --version || pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-0.3.0-py3-none-any.whl"
+aivitals --version || pip install "https://github.com/cunzailv/aivitals/raw/main/releases/aivitals-1.0.0-py3-none-any.whl"
 ```
 
 ## 执行

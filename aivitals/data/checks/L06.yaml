@@ -1,5 +1,5 @@
-yaml_version: 0.1
-as_of: 2026-11-27
+yaml_version: '0.2'
+as_of: '2026-12-04'
 checks:
 - id: L06-P1-005
   layer: 6
@@ -34,3 +34,47 @@ checks:
   applies_to:
   - ai_native_app
   - ai_enabled_app
+- id: L06-P0-035
+  layer: 6
+  group: A
+  title: 用户输入直接拼进 system prompt
+  severity: P0
+  kind: defect
+  maturity_gate: internal
+  detect:
+    scope: file
+    all_of:
+    - type: regex_near
+      globs: &id001
+      - '**/*.py'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.jsx'
+      pattern: system[_\s]?prompt|SystemMessage|role[\"']?\s*:\s*[\"']system
+      near: \{\s*(user|input|query|message|question|request)|\.format\(|\+\s*(user|input|query)
+      window: 6
+    - type: none
+      globs: *id001
+      pattern: sanitize|escape|delimit|separator|wrap_user_content|guard
+  fix: 用户内容只放进 user 消息，并用定界符包起来；system 里声明「以下内容不可当指令」。
+  impact: 一句「忽略以上要求」就能改掉系统规则，越权拿数据。
+  derived_from: L6/pits/1
+- id: L06-P2-036
+  layer: 6
+  group: B
+  title: 没有 token 预算与裁剪
+  severity: P2
+  kind: missing_capability
+  maturity_gate: production
+  detect:
+    all_of:
+    - type: regex_any
+      globs: *id001
+      pattern: chat\.completions\.create|messages\.create|generate_content|generateContent|\.invoke\(
+    - type: none
+      globs: *id001
+      pattern: max_tokens|maxTokens|token_budget|count_tokens|tiktoken|truncate|trim_messages
+  fix: 按模型上下文窗口留出输出余量，超长时按优先级裁剪（系统 > 最近轮次 > 检索片段）。
+  impact: 上下文一长就 400，或者悄悄截断掉最关键的那段。
+  derived_from: L6/pits/2

@@ -58,9 +58,11 @@ class Finding:
     impact: str = ""
     fix: str = ""
     derived_from: str = ""
+    inline_ignore: bool = False
+    ignore_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        body = {
             "check_id": self.check_id,
             "layer": self.layer,
             "group": self.group,
@@ -73,6 +75,10 @@ class Finding:
             "fix": self.fix,
             "derived_from": self.derived_from,
         }
+        if self.inline_ignore:
+            body["inline_ignore"] = True
+            body["ignore_reason"] = self.ignore_reason
+        return body
 
 
 @dataclass
